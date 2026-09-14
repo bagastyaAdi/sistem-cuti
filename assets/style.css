@@ -5,7 +5,7 @@
   --primary:#1877f2; --primary-press:#1461c9; --on-primary:#ffffff;
   --ok:#1a7f3c; --ok-bg:#e8f5ec; --warn:#a55a00; --warn-bg:#fbf0df;
   --bad:#c23934; --bad-bg:#fbeae9; --rev:#6b3fb0; --rev-bg:#f1ebfa;
-  --nav:#0b1a2c; --gold:#c8a44d;
+  --nav:#101010; --gold:#c8a44d;
   --radius:16px; --radius-sm:11px; --radius-lg:22px;
   --primary-soft:#e9f1fe;
   --shadow:0 1px 3px rgba(16,24,40,.05), 0 14px 34px -18px rgba(16,24,40,.16);
@@ -17,17 +17,17 @@
 :root[data-theme=light]{ color-scheme:light }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme=light]){
-    --bg:#15171d; --surface:#1e222b; --surface-2:#282d38; --text:#eef1f5; --muted:#9aa3b0; --border:#343a47;
-    --primary-soft:#1b2b42;
-    --ok:#4ed36b; --ok-bg:#12301c; --warn:#f0a64b; --warn-bg:#382812; --bad:#ff6b5e; --bad-bg:#3a1714; --rev:#c89bf0; --rev-bg:#2c1e3c;
-    --shadow:0 1px 3px rgba(0,0,0,.4), 0 14px 34px -18px rgba(0,0,0,.55);
+    --bg:#0A0A0A; --surface:#1A1A1A; --surface-2:#242424; --text:#F5F5F5; --muted:#888888; --border:#2A2A2A;
+    --primary-soft:#1a1a2e;
+    --ok:#43c55e; --ok-bg:#0d2b14; --warn:#e8a330; --warn-bg:#2a1d08; --bad:#f04e43; --bad-bg:#2a1010;
+    --shadow:0 1px 3px rgba(0,0,0,.6), 0 14px 34px -18px rgba(0,0,0,.7);
   }
 }
 :root[data-theme=dark]{
-  --bg:#12141a; --surface:#1b1e26; --surface-2:#232733; --text:#eef1f5; --muted:#9aa3b0; --border:#313746;
-  --primary-soft:#17263c;
-  --ok:#4ed36b; --ok-bg:#12301c; --warn:#f0a64b; --warn-bg:#382812; --bad:#ff6b5e; --bad-bg:#3a1714; --rev:#c89bf0; --rev-bg:#2c1e3c;
-  --shadow:0 1px 3px rgba(0,0,0,.4), 0 14px 34px -18px rgba(0,0,0,.55);
+  --bg:#0A0A0A; --surface:#1A1A1A; --surface-2:#242424; --text:#F5F5F5; --muted:#888888; --border:#2A2A2A;
+  --primary-soft:#1a1a2e;
+  --ok:#43c55e; --ok-bg:#0d2b14; --warn:#e8a330; --warn-bg:#2a1d08; --bad:#f04e43; --bad-bg:#2a1010;
+  --shadow:0 1px 3px rgba(0,0,0,.6), 0 14px 34px -18px rgba(0,0,0,.7);
 }
 
 *{box-sizing:border-box}
@@ -172,7 +172,7 @@ table.data tr:last-child td{border-bottom:0}
 .stat .v{font-size:28px;font-weight:800;margin-top:6px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 
 /* Modal */
-.overlay{position:fixed;inset:0;z-index:50;background:rgba(12,16,24,.45);backdrop-filter:blur(2px);
+.overlay{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);backdrop-filter:blur(2px);
   display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;overflow-y:auto}
 .modal{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow);
   width:100%;max-width:720px;animation:pop .16s ease-out}
