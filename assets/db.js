@@ -19,16 +19,18 @@
   function rupiah(v){ v=String(v||"").replace(/[^\d]/g,""); return v ? v.replace(/\B(?=(\d{3})+(?!\d))/g,".") : ""; }
 
   var STATUS = {
-    MENUNGGU: "Menunggu Verifikasi",
-    REVISI: "Perlu Revisi",
+    MENUNGGU_KABID: "Menunggu Verifikasi Kabid",
+    MENUNGGU_KADIS: "Menunggu Verifikasi Kadis",
+    DITERUSKAN: "Diteruskan ke Kepegawaian",
     SETUJU: "Disetujui",
     TOLAK: "Tidak Disetujui",
   };
   function badge(st){
     if(st===STATUS.SETUJU) return '<span class="badge b-ok">Disetujui</span>';
     if(st===STATUS.TOLAK)  return '<span class="badge b-bad">Tidak Disetujui</span>';
-    if(st===STATUS.REVISI) return '<span class="badge b-rev">Perlu Revisi</span>';
-    return '<span class="badge b-warn">Menunggu Verifikasi</span>';
+    if(st===STATUS.MENUNGGU_KADIS) return '<span class="badge b-warn">Menunggu Verifikasi Kadis</span>';
+    if(st===STATUS.DITERUSKAN)     return '<span class="badge b-warn">Diteruskan ke Kepegawaian</span>';
+    return '<span class="badge b-warn">Menunggu Verifikasi Kabid</span>';
   }
 
   // ---- auth ----
@@ -47,22 +49,24 @@
     if(!prof){ await sb.auth.signOut(); throw new Error("Akun belum memiliki data pegawai. Hubungi admin kepegawaian."); }
     return prof;
   }
-  async function daftarPegawai(data){
-    var r = await sb.auth.signUp({ email: normEmail(data.email), password: data.password });
+  // Kepegawaian mendaftarkan akun pegawai/kabid/kadis baru. Pakai client
+  // Supabase TERPISAH (sesi tidak disimpan) supaya signUp akun baru tidak
+  // menggantikan sesi login Kepegawaian yang sedang aktif di halaman ini.
+  async function tambahPegawai(data){
+    var tmp = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    var r = await tmp.auth.signUp({ email: normEmail(data.email), password: data.password });
     if(r.error) throw new Error(pesanAuth(r.error.message));
     var uid = r.data.user && r.data.user.id;
     if(!uid) throw new Error("Pendaftaran gagal. Coba lagi.");
-    if(!r.data.session){
-      // "Confirm email" masih ON di Supabase — profil belum bisa disimpan
-      return { needConfirm: true };
-    }
     var ins = await sb.from("profiles").insert({
       id: uid, nip: String(data.nip).trim(), nama: data.nama.trim(),
       jabatan: data.jabatan.trim(), unit: data.unit.trim(), hp: data.hp.trim(),
-      masa_kerja: (data.masa_kerja||"").trim(), role: "pegawai",
+      masa_kerja: (data.masa_kerja||"").trim(), role: data.role || "pegawai",
     });
-    if(ins.error){ throw new Error("Data pegawai gagal disimpan: "+ins.error.message); }
-    return { ok: true };
+    if(ins.error){ throw new Error("Akun dibuat tapi data pegawai gagal disimpan: "+ins.error.message); }
+    return { ok: true, needConfirm: !r.data.session };
   }
   function lupaSandi(email){
     return sb.auth.resetPasswordForEmail(normEmail(email), { redirectTo: location.origin + location.pathname.replace(/[^/]*$/, "") + "reset.html" });
@@ -89,6 +93,13 @@
   async function listPegawai(){
     var r = await sb.from("profiles").select("*").order("nama");
     if(r.error) throw r.error; return r.data;
+  }
+  async function hapusPegawai(id){
+    // Menghapus data profil + seluruh pengajuan cutinya (cascade). Akun login
+    // (Supabase Auth) tetap ada — tak bisa dihapus dari sisi frontend tanpa
+    // service key — tapi tanpa profil, akun itu tak bisa masuk lagi.
+    var r = await sb.from("profiles").delete().eq("id", id);
+    if(r.error) throw r.error; return true;
   }
 
   // ---- pengaturan ----
@@ -124,29 +135,43 @@
       pemohon: uid, jenis: f.jenis, alasan: f.alasan.trim(),
       mulai: f.mulai, selesai: f.selesai, alamat: (f.alamat||"").trim(),
       telp: f.telp.trim(), sisa_n: +f.sisa_n||6, dokumen: f.dokumen||[],
-      status: STATUS.MENUNGGU, tgl_ajukan: todayISO(),
+      status: STATUS.MENUNGGU_KABID, tgl_ajukan: todayISO(),
     };
     var r = await sb.from("pengajuan").insert(row).select(SEL).single();
     if(r.error) throw r.error; return r.data;
   }
-  async function revisiKirimUlang(id, f){
+
+  // ---- alur verifikasi Kabid -> Kadis -> Kepegawaian ----
+  async function kabidSetujui(id){
+    var uid = (await sb.auth.getUser()).data.user.id;
     var r = await sb.from("pengajuan").update({
-      jenis:f.jenis, alasan:f.alasan.trim(), mulai:f.mulai, selesai:f.selesai,
-      alamat:(f.alamat||"").trim(), telp:f.telp.trim(), dokumen:f.dokumen||[],
-      status: STATUS.MENUNGGU, catatan_revisi: "", updated_at: new Date().toISOString(),
-    }).eq("id", id).select(SEL).single();
-    if(r.error) throw r.error; return r.data;
-  }
-  async function mintaRevisi(id, catatan){
-    var r = await sb.from("pengajuan").update({
-      status: STATUS.REVISI, catatan_revisi: catatan || "Data belum sesuai, mohon diperiksa kembali.",
+      status: STATUS.MENUNGGU_KADIS, kabid_keputusan: "Disetujui", kabid_oleh: uid, kabid_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }).eq("id", id).select(SEL).single();
     if(r.error) throw r.error; return r.data;
   }
-  async function tolak(id){
-    var r = await sb.from("pengajuan").update({ status: STATUS.TOLAK, updated_at:new Date().toISOString() })
-      .eq("id", id).select(SEL).single();
+  async function kabidTolak(id){
+    var uid = (await sb.auth.getUser()).data.user.id;
+    var r = await sb.from("pengajuan").update({
+      status: STATUS.TOLAK, kabid_keputusan: "Ditolak", kabid_oleh: uid, kabid_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }).eq("id", id).select(SEL).single();
+    if(r.error) throw r.error; return r.data;
+  }
+  async function kadisSetujui(id){
+    var uid = (await sb.auth.getUser()).data.user.id;
+    var r = await sb.from("pengajuan").update({
+      status: STATUS.DITERUSKAN, kadis_keputusan: "Disetujui", kadis_oleh: uid, kadis_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }).eq("id", id).select(SEL).single();
+    if(r.error) throw r.error; return r.data;
+  }
+  async function kadisTolak(id){
+    var uid = (await sb.auth.getUser()).data.user.id;
+    var r = await sb.from("pengajuan").update({
+      status: STATUS.TOLAK, kadis_keputusan: "Ditolak", kadis_oleh: uid, kadis_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }).eq("id", id).select(SEL).single();
     if(r.error) throw r.error; return r.data;
   }
   async function hapusPengajuan(id){
@@ -178,12 +203,13 @@
   window.DB = {
     configured: configured, sb: sb, STATUS: STATUS, badge: badge,
     fmtID:fmtID, todayISO:todayISO, addDays:addDays, hariCuti:hariCuti, esc:esc, initials:initials, rupiah:rupiah, BULAN:BULAN,
-    login:login, logout:logout, daftarPegawai:daftarPegawai, currentProfile:currentProfile, onAuth:onAuth,
+    login:login, logout:logout, tambahPegawai:tambahPegawai, currentProfile:currentProfile, onAuth:onAuth,
     lupaSandi:lupaSandi, gantiSandiPemulihan:gantiSandiPemulihan,
-    updateProfil:updateProfil, listPegawai:listPegawai,
+    updateProfil:updateProfil, listPegawai:listPegawai, hapusPegawai:hapusPegawai,
     getPengaturan:getPengaturan, simpanPengaturan:simpanPengaturan, uploadLegal:uploadLegal,
     pengajuanSaya:pengajuanSaya, semuaPengajuan:semuaPengajuan, buatPengajuan:buatPengajuan,
-    revisiKirimUlang:revisiKirimUlang, mintaRevisi:mintaRevisi, tolak:tolak, hapusPengajuan:hapusPengajuan, setujuiTerbitkan:setujuiTerbitkan,
+    hapusPengajuan:hapusPengajuan, setujuiTerbitkan:setujuiTerbitkan,
+    kabidSetujui:kabidSetujui, kabidTolak:kabidTolak, kadisSetujui:kadisSetujui, kadisTolak:kadisTolak,
     uploadDokumen:uploadDokumen, uploadTtdPegawai:uploadTtdPegawai, docUrl:docUrl,
   };
 })();

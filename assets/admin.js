@@ -7,6 +7,9 @@
   if (!DB.configured) { document.body.innerHTML = '<div class="wrap"><p class="alert alert-bad">Server belum dikonfigurasi. Isi assets/config.js.</p></div>'; return; }
 
   var me = null, pengaturan = null, rows = [], pegawai = [];
+  var SB_NAME = { kabid: "Kabid", kadis: "Kadis", kepegawaian: "Kepegawaian" };
+  var QUEUE_STATUS = { kabid: S.MENUNGGU_KABID, kadis: S.MENUNGGU_KADIS, kepegawaian: S.DITERUSKAN };
+  function myQueue() { return QUEUE_STATUS[me.role]; }
 
   // ---- tema: default ikut tema HP, tombol untuk memaksa terang/gelap ----
   (function () {
@@ -26,6 +29,9 @@
     };
   })();
   $("btnLogout").onclick = async function () { await DB.logout(); location.replace("index.html"); };
+  $("avatar").style.cursor = "pointer";
+  $("avatar").title = "Edit profil saya";
+  $("avatar").onclick = function () { openEditPegawai(me, true); };
 
   function tab(name) {
     document.querySelectorAll("[data-pane]").forEach(function (s) { s.hidden = s.dataset.pane !== name; });
@@ -37,14 +43,27 @@
   });
   $("sbToggle").onclick = function () { sb(!$("sidebar").classList.contains("open")); };
   $("sbBackdrop").onclick = function () { sb(false); };
+  document.querySelectorAll(".stat[data-go]").forEach(function (s) {
+    s.addEventListener("click", function () {
+      if (s.dataset.go === "pegawai" && me.role !== "kepegawaian") return;
+      if (s.dataset.status) $("filterStatus").value = s.dataset.status;
+      tab(s.dataset.go);
+      if (s.dataset.status) renderSemua();
+    });
+  });
 
   (async function init() {
     me = await DB.currentProfile();
     if (!me) { location.replace("index.html"); return; }
-    if (me.role !== "admin") { location.replace("pegawai.html"); return; }
+    if (!QUEUE_STATUS[me.role]) { location.replace("pegawai.html"); return; }
     pengaturan = await DB.getPengaturan();
     $("avatar").textContent = DB.initials(me.nama);
-    $("hiNama").textContent = "Masuk sebagai admin kepegawaian — " + me.nama;
+    $("sbSub").textContent = "Portal " + SB_NAME[me.role];
+    $("sbWho").textContent = SB_NAME[me.role] + " — " + me.nama;
+    $("sbWho").title = SB_NAME[me.role] + " — " + me.nama;
+    if (me.role !== "kepegawaian") {
+      document.querySelectorAll('[data-role="kepegawaian"]').forEach(function (a) { a.remove(); });
+    }
     fillPengaturan();
     await reload();
     $("loading").hidden = true;
@@ -59,15 +78,14 @@
 
   function renderStats() {
     var thisMonth = new Date().getMonth();
-    $("stPeriksa").textContent = rows.filter(function (r) { return r.status === S.MENUNGGU; }).length;
-    $("stRevisi").textContent = rows.filter(function (r) { return r.status === S.REVISI; }).length;
+    $("stPeriksa").textContent = rows.filter(function (r) { return r.status === myQueue(); }).length;
     $("stSetuju").textContent = rows.filter(function (r) { return r.status === S.SETUJU && r.tgl_surat && new Date(r.tgl_surat).getMonth() === thisMonth; }).length;
     $("stPeg").textContent = pegawai.length;
   }
 
   function itemHTML(r, ringkas) {
     var act = '<button class="btn btn-ghost btn-sm" data-act="lihat" data-id="' + r.id + '">Lihat</button>';
-    if (r.status === S.MENUNGGU) act = '<button class="btn btn-primary btn-sm" data-act="periksa" data-id="' + r.id + '">Periksa</button>';
+    if (r.status === myQueue()) act = '<button class="btn btn-primary btn-sm" data-act="periksa" data-id="' + r.id + '">Periksa</button>';
     return '<div class="item">'
       + '<div class="spread"><span class="t">' + esc(r.pemohon.nama) + ' · Cuti ' + esc(r.jenis) + '</span>' + DB.badge(r.status) + '</div>'
       + '<div class="m">NIP ' + esc(r.pemohon.nip) + ' · ' + fmtID(r.mulai) + ' – ' + fmtID(r.selesai) + ' (' + hari(r.mulai, r.selesai) + ' hari)</div>'
@@ -76,18 +94,27 @@
   }
 
   function renderAntrean() {
-    var q = rows.filter(function (r) { return r.status === S.MENUNGGU; });
+    var q = rows.filter(function (r) { return r.status === myQueue(); });
     $("antreanEmpty").hidden = q.length > 0;
     $("antrean").innerHTML = q.map(function (r) { return itemHTML(r); }).join("");
-    var pending = rows.filter(function (r) { return r.status === S.MENUNGGU || r.status === S.REVISI; }).slice(0, 6);
+    var pending = rows.filter(function (r) { return r.status === myQueue(); }).slice(0, 6);
     $("antreanRingkas").innerHTML = pending.length ? pending.map(function (r) { return itemHTML(r); }).join("")
       : '<div class="item m">Tidak ada yang menunggu.</div>';
   }
 
   function renderSemua() {
-    var f = $("filterStatus").value;
-    var list = f ? rows.filter(function (r) { return r.status === f; }) : rows;
-    $("semuaBody").innerHTML = list.map(function (r) {
+    // Kabid hanya tampil antrean miliknya; Kadis juga; Kepegawaian tampil semua
+    var baseList;
+    if (me.role === "kabid") {
+      baseList = rows.filter(function (r) { return r.status === S.MENUNGGU_KABID; });
+    } else if (me.role === "kadis") {
+      baseList = rows.filter(function (r) { return r.status === S.MENUNGGU_KADIS; });
+    } else {
+      var f = $("filterStatus").value;
+      baseList = f ? rows.filter(function (r) { return r.status === f; }) : rows;
+    }
+    $("semuaBody").innerHTML = baseList.map(function (r) {
+      var isMine = r.status === myQueue();
       return '<tr>'
         + '<td>' + esc(r.pemohon.nama) + '<div class="m muted" style="font-size:11px">NIP ' + esc(r.pemohon.nip) + '</div></td>'
         + '<td>Cuti ' + esc(r.jenis) + '</td>'
@@ -96,14 +123,18 @@
         + '<td class="tnum">' + (r.nomor || '—') + '</td>'
         + '<td>' + DB.badge(r.status) + '</td>'
         + '<td><div class="row" style="gap:6px;flex-wrap:nowrap">'
-        + '<button class="btn btn-ghost btn-sm" data-act="lihat" data-id="' + r.id + '">Lihat</button>'
-        + '<button class="btn btn-danger btn-sm" data-act="hapus" data-id="' + r.id + '">Hapus</button>'
+        + (isMine
+            ? '<button class="btn btn-primary btn-sm" data-act="periksa" data-id="' + r.id + '">Periksa</button>'
+            : '<button class="btn btn-ghost btn-sm" data-act="lihat" data-id="' + r.id + '">Lihat</button>')
+        + (me.role === "kepegawaian" ? '<button class="btn btn-danger btn-sm" data-act="hapus" data-id="' + r.id + '">Hapus</button>' : '')
         + '</div></td>'
         + '</tr>';
-    }).join("") || '<tr><td colspan="7" class="muted center" style="padding:24px">Tidak ada data.</td></tr>';
+    }).join("") || '<tr><td colspan="7" class="muted center" style="padding:24px">Tidak ada pengajuan.</td></tr>';
   }
+  // Filter dropdown hanya untuk kepegawaian
   $("filterStatus").addEventListener("change", renderSemua);
 
+  var ROLE_LABEL = { pegawai: "Pegawai", kabid: "Kabid", kadis: "Kadis", kepegawaian: "Kepegawaian" };
   function renderPegawai() {
     var q = ($("pegSearch").value || "").trim().toLowerCase();
     var list = q
@@ -112,21 +143,109 @@
         })
       : pegawai;
     $("pegBody").innerHTML = list.map(function (p) {
-      var toggle = p.id === me.id ? '<span class="muted">(Anda)</span>'
-        : '<button class="btn btn-ghost btn-sm" data-role="' + (p.role === "admin" ? "pegawai" : "admin") + '" data-id="' + p.id + '">'
-          + (p.role === "admin" ? "Jadikan Pegawai" : "Jadikan Admin") + '</button>';
+      var opts = Object.keys(ROLE_LABEL).map(function (r) {
+        return '<option value="' + r + '"' + (p.role === r ? " selected" : "") + '>' + ROLE_LABEL[r] + "</option>";
+      }).join("");
+      var ctl = p.id === me.id ? '<span class="muted">(Anda)</span>'
+        : '<select class="rolesel" data-id="' + p.id + '" style="width:auto;font-size:13px">' + opts + '</select>';
+      var aksi = p.id === me.id ? '<span class="muted">(Anda)</span>'
+        : '<div class="row" style="gap:6px;flex-wrap:nowrap">'
+          + '<button class="btn btn-ghost btn-sm" data-edit="' + p.id + '">Edit</button>'
+          + '<button class="btn btn-danger btn-sm" data-hapus="' + p.id + '">Hapus</button></div>';
       return '<tr><td class="tnum">' + esc(p.nip) + '</td><td>' + esc(p.nama) + '</td><td>' + esc(p.jabatan) + '</td>'
-        + '<td>' + (p.role === "admin" ? '<span class="badge b-rev">Admin</span>' : '<span class="badge b-ok">Pegawai</span>') + '</td>'
-        + '<td>' + toggle + '</td></tr>';
+        + '<td>' + ctl + '</td><td>' + aksi + '</td></tr>';
     }).join("") || '<tr><td colspan="5" class="muted center" style="padding:24px">' + (q ? "Tak ada yang cocok." : "Belum ada pegawai terdaftar.") + "</td></tr>";
   }
   $("pegSearch").addEventListener("input", renderPegawai);
-  $("pegBody").addEventListener("click", async function (e) {
-    var b = e.target.closest("button[data-role]"); if (!b) return;
-    if (!confirm("Ubah peran pegawai ini menjadi " + b.dataset.role + "?")) return;
-    var r = await DB.updateProfil(b.dataset.id, { role: b.dataset.role });
-    if (r.error) return alert("Gagal: " + r.error.message);
+  $("pegBody").addEventListener("change", async function (e) {
+    var s = e.target.closest("select.rolesel"); if (!s) return;
+    if (!confirm("Ubah peran pegawai ini menjadi " + ROLE_LABEL[s.value] + "?")) { renderPegawai(); return; }
+    var r = await DB.updateProfil(s.dataset.id, { role: s.value });
+    if (r.error) { alert("Gagal: " + r.error.message); renderPegawai(); return; }
     await reload();
+  });
+  $("pegBody").addEventListener("click", async function (e) {
+    var eb = e.target.closest("button[data-edit]");
+    if (eb) { var p1 = pegawai.find(function (x) { return x.id === eb.dataset.edit; }); if (p1) openEditPegawai(p1); return; }
+    var b = e.target.closest("button[data-hapus]"); if (!b) return;
+    var p = pegawai.find(function (x) { return x.id === b.dataset.hapus; }); if (!p) return;
+    if (!confirm("Hapus akun " + p.nama + " (NIP " + p.nip + ")? Seluruh riwayat pengajuan cutinya ikut terhapus. Tindakan ini tidak dapat dibatalkan.")) return;
+    b.disabled = true;
+    try { await DB.hapusPegawai(p.id); await reload(); }
+    catch (ex) { alert("Gagal menghapus: " + ex.message); b.disabled = false; }
+  });
+
+  async function openEditPegawai(p, selfMode) {
+    $("modalTitle").textContent = selfMode ? "Profil Saya" : "Edit Data — " + p.nama;
+    $("dokBar").hidden = true;
+    var pa = document.getElementById("printArea");
+    pa.style.height = "";
+    var field = function (id, label, val, ro) {
+      return '<div class="field"><label for="' + id + '">' + label + '</label><input id="' + id + '" value="' + esc(val || "") + '"' + (ro ? " readonly" : "") + '></div>';
+    };
+    var emailField = "";
+    if (selfMode) {
+      var u = (await DB.sb.auth.getUser()).data.user;
+      emailField = field("epEmail", "Email", u ? u.email : "", true) + '<p class="hint" style="margin:-4px 0 4px">Email untuk masuk diatur oleh Kepegawaian.</p>';
+    }
+    pa.innerHTML = '<div class="stack" style="max-width:480px;margin:0 auto;padding:16px 0">'
+      + emailField
+      + field("epNip", "NIP", p.nip, selfMode) + field("epNama", "Nama Lengkap", p.nama)
+      + field("epJab", "Jabatan", p.jabatan) + field("epUnit", "Unit Kerja", p.unit)
+      + field("epHp", "Nomor HP", p.hp) + field("epMasa", "Masa Kerja", p.masa_kerja)
+      + '<p id="epErr" class="alert alert-bad" hidden></p></div>';
+    var act = $("modalActions"); act.innerHTML = "";
+    var save = document.createElement("button"); save.className = "btn btn-sm btn-primary"; save.textContent = "Simpan";
+    save.onclick = async function () {
+      var errEl = $("epErr"); errEl.hidden = true;
+      var patch = {
+        nama: $("epNama").value.trim(), jabatan: $("epJab").value.trim(),
+        unit: $("epUnit").value.trim(), hp: $("epHp").value.trim(), masa_kerja: $("epMasa").value.trim(),
+      };
+      if (!selfMode) patch.nip = $("epNip").value.trim();
+      if ((!selfMode && !patch.nip) || !patch.nama) { errEl.textContent = "NIP & Nama wajib diisi."; errEl.hidden = false; return; }
+      save.disabled = true; save.textContent = "Menyimpan…";
+      var r = await DB.updateProfil(p.id, patch);
+      if (r.error) { errEl.textContent = "Gagal: " + r.error.message; errEl.hidden = false; save.disabled = false; save.textContent = "Simpan"; return; }
+      if (selfMode) {
+        me = await DB.currentProfile();
+        $("avatar").textContent = DB.initials(me.nama);
+        $("sbWho").textContent = SB_NAME[me.role] + " — " + me.nama;
+        $("sbWho").title = $("sbWho").textContent;
+      }
+      close(); await reload();
+    };
+    act.appendChild(save);
+    $("modal").hidden = false;
+  }
+
+  $("formTambah").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var msg = $("tpMsg"); msg.hidden = true;
+    var nipBaru = $("tpNip").value.trim();
+    if (pegawai.some(function (p) { return p.nip === nipBaru; })) {
+      msg.className = "alert alert-bad"; msg.textContent = "NIP " + nipBaru + " sudah dipakai pegawai lain. Akun belum dibuat.";
+      msg.hidden = false;
+      return;
+    }
+    var btn = e.target.querySelector("button"); btn.disabled = true; btn.textContent = "Mendaftarkan…";
+    try {
+      var res = await DB.tambahPegawai({
+        email: $("tpEmail").value, nip: $("tpNip").value, nama: $("tpNama").value,
+        jabatan: $("tpJab").value, unit: $("tpUnit").value, hp: $("tpHp").value,
+        masa_kerja: $("tpMasa").value, role: $("tpRole").value, password: $("tpPass").value,
+      });
+      msg.className = "alert alert-ok";
+      msg.textContent = res.needConfirm
+        ? "Akun dibuat. Pegawai perlu konfirmasi email sebelum bisa masuk."
+        : "Akun berhasil didaftarkan. Berikan email & kata sandi awal ini ke pegawai.";
+      msg.hidden = false;
+      e.target.reset(); $("tpUnit").value = "Dinas Komunikasi dan Informatika";
+      await reload();
+    } catch (ex) {
+      msg.className = "alert alert-bad"; msg.textContent = ex.message; msg.hidden = false;
+    }
+    btn.disabled = false; btn.textContent = "Daftarkan Akun";
   });
 
   // ---- verifikasi / letter ----
@@ -156,26 +275,33 @@
     } else bar.hidden = true;
 
     var act = $("modalActions"); act.innerHTML = "";
-    if (review && r.status === S.MENUNGGU) {
-      mk("Setujui &amp; Terbitkan Nomor", "btn-primary", async function (btn) {
+    if (review && r.status === myQueue() && me.role === "kabid") {
+      mk("Setujui &amp; Teruskan ke Kadis", "btn-primary", async function (btn) {
         btn.disabled = true; btn.textContent = "Memproses…";
-        try { await DB.setujuiTerbitkan(r.id); close(); await reload(); }
+        try { await DB.kabidSetujui(r.id); close(); await reload(); }
         catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
-      });
-      mk("Minta Revisi", "btn-ghost", function () {
-        act.innerHTML = "";
-        var ta = document.createElement("textarea"); ta.placeholder = "Tulis catatan revisi untuk pegawai…"; ta.style.width = "260px"; ta.style.minHeight = "44px";
-        var send = mkRaw("Kirim", "btn-primary", async function () {
-          try { await DB.mintaRevisi(r.id, ta.value.trim()); close(); await reload(); }
-          catch (ex) { alert("Gagal: " + ex.message); }
-        });
-        var batal = mkRaw("Batal", "btn-ghost", function () { openLetter(r, true); });
-        act.appendChild(ta); act.appendChild(send); act.appendChild(batal); ta.focus();
       });
       mk("Tolak", "btn-danger", async function (btn) {
         if (!confirm("Tolak pengajuan ini?")) return;
         btn.disabled = true;
-        try { await DB.tolak(r.id); close(); await reload(); } catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
+        try { await DB.kabidTolak(r.id); close(); await reload(); } catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
+      });
+    } else if (review && r.status === myQueue() && me.role === "kadis") {
+      mk("Setujui &amp; Teruskan ke Kepegawaian", "btn-primary", async function (btn) {
+        btn.disabled = true; btn.textContent = "Memproses…";
+        try { await DB.kadisSetujui(r.id); close(); await reload(); }
+        catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
+      });
+      mk("Tolak", "btn-danger", async function (btn) {
+        if (!confirm("Tolak pengajuan ini?")) return;
+        btn.disabled = true;
+        try { await DB.kadisTolak(r.id); close(); await reload(); } catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
+      });
+    } else if (review && r.status === myQueue() && me.role === "kepegawaian") {
+      mk("Proses &amp; Terbitkan Nomor", "btn-primary", async function (btn) {
+        btn.disabled = true; btn.textContent = "Memproses…";
+        try { await DB.setujuiTerbitkan(r.id); close(); await reload(); }
+        catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
       });
     } else if (r.status === S.SETUJU) {
       mk("Cetak / Unduh PDF", "btn-primary", function () { SURAT.cetak(); });
@@ -248,6 +374,7 @@
                  unit: "Dinas Komunikasi dan Informatika", masa_kerja: "10 Tahun" },
       jenis: "Tahunan", alasan: "Keperluan keluarga.", mulai: DB.todayISO(), selesai: DB.addDays(DB.todayISO(), 2),
       alamat: "", telp: "08123456789", sisa_n: 12, dokumen: [], status: DB.STATUS.SETUJU,
+      kabid_keputusan: "Disetujui", kadis_keputusan: "Disetujui",
       nomor: "800.1.11.4/1616/Diskominfo", tgl_ajukan: DB.todayISO(), tgl_surat: DB.todayISO(),
     };
   }
@@ -366,11 +493,14 @@
     $("dokBar").hidden = true; $("modalActions").innerHTML = "";
     $("modal").hidden = false;
   };
-  $("posReset").onclick = async function () {
-    writePos({});
-    await DB.simpanPengaturan({ legal_pos: {} });
+  $("posSimpan").onclick = async function (e) {
+    var btn = e.target; btn.disabled = true; btn.textContent = "Menyimpan…";
+    var res = await DB.simpanPengaturan({ legal_pos: readPos() });
     pengaturan = await DB.getPengaturan(true);
-    if (!$("modal").hidden) renderPosPreview();
+    btn.disabled = false; btn.textContent = "Simpan";
+    if (res.error) return alert("Gagal simpan posisi: " + res.error.message);
+    var s = document.createElement("span"); s.className = "hint"; s.style.color = "var(--ok)"; s.textContent = "  ✓ Tersimpan";
+    btn.after(s); setTimeout(function () { s.remove(); }, 2200);
   };
 
   function flash(form) {

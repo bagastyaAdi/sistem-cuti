@@ -47,7 +47,7 @@
   (async function init() {
     me = await DB.currentProfile();
     if (!me) { location.replace("index.html"); return; }
-    if (me.role === "admin") { location.replace("admin.html"); return; }
+    if (me.role !== "pegawai") { location.replace("admin.html"); return; }
     try { pengaturan = await DB.getPengaturan(); } catch (e) { pengaturan = {}; }
 
     $("avatar").textContent = DB.initials(me.nama);
@@ -64,7 +64,7 @@
   }
 
   function renderStats() {
-    var proses = rows.filter(function (r) { return r.status === S.MENUNGGU; }).length;
+    var proses = rows.filter(function (r) { return r.status === S.MENUNGGU_KABID || r.status === S.MENUNGGU_KADIS || r.status === S.DITERUSKAN; }).length;
     var selesai = rows.filter(function (r) { return r.status === S.SETUJU; }).length;
     var revisi = rows.filter(function (r) { return r.status === S.REVISI; }).length;
     var pakai = rows.filter(function (r) { return r.status === S.SETUJU && r.jenis === "Tahunan"; })
@@ -186,7 +186,7 @@
     $("fAlasan").value = r.alasan; $("fAlamat").value = r.alamat || "";
     updHari(); $("dokList").innerHTML = ""; $("cutiErr").hidden = true;
     $("ajukanTitle").textContent = "Perbaikan Permohonan Cuti";
-    if (r.catatan_revisi) { $("revBanner").textContent = "Catatan revisi dari Kepegawaian: " + r.catatan_revisi; $("revBanner").hidden = false; }
+    if (r.catatan_revisi) { $("revBanner").textContent = "Catatan revisi dari Kabid: " + r.catatan_revisi; $("revBanner").hidden = false; }
   }
   function updHari() {
     var a = $("fMulai").value, b = $("fSelesai").value;
@@ -220,7 +220,7 @@
         dokumen: docs,
         pemohon: { nip: me.nip, nama: me.nama, jabatan: me.jabatan, unit: me.unit, masa_kerja: me.masa_kerja, ttd_path: me.ttd_path, ttd_pos: me.ttd_pos },
         tgl_ajukan: editId ? (rows.find(function (r) { return r.id === editId; }) || {}).tgl_ajukan : DB.todayISO(),
-        status: S.MENUNGGU, nomor: "", tgl_surat: null,
+        status: S.MENUNGGU_KABID, nomor: "", tgl_surat: null,
       };
       openLetter(draft, false, true);
     } catch (ex) { fail("Gagal mengunggah dokumen: " + ex.message); }

@@ -67,10 +67,12 @@
   function chk(on) { return on ? '<span class="chk">&#10003;</span>' : ""; }
 
   function catatanStatus(p) {
-    if (p.status === S.SETUJU) return "Diverifikasi &amp; diterbitkan oleh Sub Bagian Kepegawaian pada " + fmtID(p.tgl_surat) + ".";
-    if (p.status === S.TOLAK) return "Pengajuan tidak disetujui oleh Sub Bagian Kepegawaian.";
+    if (p.status === S.SETUJU) return "Diverifikasi &amp; diterbitkan oleh Kepegawaian pada " + fmtID(p.tgl_surat) + ".";
+    if (p.status === S.TOLAK) return "Pengajuan tidak disetujui oleh " + (p.kadis_keputusan === "Ditolak" ? "Kadis" : "Kabid") + ".";
     if (p.status === S.REVISI) return "Perlu revisi &mdash; " + esc(p.catatan_revisi || "silakan perbaiki data lalu kirim ulang.");
-    return "Draf &mdash; menunggu verifikasi Sub Bagian Kepegawaian. Nomor surat terbit otomatis setelah disetujui.";
+    if (p.status === S.MENUNGGU_KADIS) return "Disetujui Kabid &mdash; menunggu verifikasi Kadis.";
+    if (p.status === S.DITERUSKAN) return "Disetujui Kadis &mdash; menunggu diproses Kepegawaian untuk penerbitan nomor.";
+    return "Draf &mdash; menunggu verifikasi Kabid. Nomor surat terbit otomatis setelah disetujui Kadis &amp; diproses Kepegawaian.";
   }
 
   // p = row pengajuan (dengan p.pemohon); s = row pengaturan (live). preview: paksa template tertentu.
@@ -83,9 +85,10 @@
     var T = mergeTpl(cfg.template);
     var m = p.pemohon || {};
     var pk = cfg.pejabat_kepala || {}, pa = cfg.pejabat_atasan || {};
-    var approved = p.status === S.SETUJU, rejected = p.status === S.TOLAK;
-    var dec = approved ? "ok" : rejected ? "no" : "";
-    var legal = approved && cfg.show_legal !== false;
+    var decKabid = p.kabid_keputusan === "Disetujui" ? "ok" : p.kabid_keputusan === "Ditolak" ? "no" : "";
+    var decKadis = p.kadis_keputusan === "Disetujui" ? "ok" : p.kadis_keputusan === "Ditolak" ? "no" : "";
+    var legalKabid = decKabid === "ok" && cfg.show_legal !== false;
+    var legalKadis = decKadis === "ok" && cfg.show_legal !== false;
     var J = function (k) { return p.jenis === k; };
     var logo = T.logo_url || "logo-badung.png";
 
@@ -106,7 +109,7 @@
     // memanjang ke bawah (rowspan). Sisi kiri di bawah centang dibiarkan terbuka
     // tanpa garis dalam — persis form asli.
     var K = T.keputusan;
-    function keputusanRows(tinggi, sigHTML) {
+    function keputusanRows(tinggi, sigHTML, dec) {
       return '<tr><td class="ctr b" style="width:16%">' + esc(K[0]) + '</td><td class="ctr b" style="width:20%">' + esc(K[1]) + "</td>"
         + '<td class="ctr b" style="width:22%">' + esc(K[2]) + '</td><td class="ctr b">' + esc(K[3]) + "</td></tr>"
         + '<tr><td class="ctr" style="height:24px">' + chk(dec === "ok") + '</td><td></td><td></td>'
@@ -124,14 +127,14 @@
     }
     // Blok tanda tangan pejabat: rata di sisi kanan bagian, teks di tengah blok.
     // Sisi kiri bagian dibiarkan kosong tanpa garis (seperti form asli).
-    function sigArea(pej, tinggi, ttd, withCap, key) {
+    function sigArea(pej, tinggi, ttd, withCap, key, legalOn) {
       var stamp = "";
-      if (legal) {
+      if (legalOn) {
         // TTD dulu, cap di atasnya (semi-transparan) — persis surat asli.
         if (ttd) stamp += '<img alt="TTD" src="' + esc(ttd) + '" style="position:absolute;z-index:1;' + pos(POS[key], 40, 4, 150) + '">';
         if (withCap && cfg.cap_path) stamp += '<img alt="Cap" src="' + esc(cfg.cap_path) + '" style="position:absolute;z-index:2;opacity:.8;' + pos(POS.cap, -46, 0, 120) + '">';
       }
-      var gap = legal ? '<div style="position:relative;height:' + (tinggi - 34) + 'px">' + stamp + "</div>" : "<br><br><br>";
+      var gap = legalOn ? '<div style="position:relative;height:' + (tinggi - 34) + 'px">' + stamp + "</div>" : "<br><br><br>";
       return '<div class="ttdblok">' + esc(pej.jabatan || "") + ",<br>" + gap
         + '<span class="ttdnama">(' + esc(pej.nama || "..............................") + ")</span><br>NIP. " + esc(pej.nip || "..............................")
         + "</div>";
@@ -202,10 +205,10 @@
       + ttdPemohon(m) + "(" + esc(m.nama) + ")<br>NIP. " + esc(m.nip) + "</td></tr></table>"
 
       + '<table class="sec"><tr><td colspan="4" class="st">' + esc(T.sec["7"]) + "</td></tr>"
-      + keputusanRows(132, dec ? sigArea(pa, 100, cfg.ttd_atasan_path, false, "bidang") : "") + "</table>"
+      + keputusanRows(132, decKabid ? sigArea(pa, 100, cfg.ttd_atasan_path, false, "bidang", legalKabid) : "", decKabid) + "</table>"
 
       + '<table class="sec"><tr><td colspan="4" class="st">' + esc(T.sec["8"]) + "</td></tr>"
-      + keputusanRows(140, dec ? sigArea(pk, 108, cfg.ttd_path, true, "dinas") : "") + "</table>"
+      + keputusanRows(140, decKadis ? sigArea(pk, 108, cfg.ttd_path, true, "dinas", legalKadis) : "", decKadis) + "</table>"
 
       + (T.catatan_kaki ? '<div style="margin-top:8px;font-size:11px">' + esc(T.catatan_kaki) + "</div>" : "")
       + '<div style="margin-top:8px;font-size:11px;color:#555">' + catatanStatus(p) + "</div>"

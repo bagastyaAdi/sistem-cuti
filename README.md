@@ -2,33 +2,42 @@
 
 Aplikasi pengajuan & verifikasi surat cuti pegawai Dinas Komunikasi dan Informatika
 Kabupaten Badung. Frontend statis (HTML + CSS + JS, tanpa build), backend **Supabase**
-(Postgres + Auth + Storage). Portal Pegawai dan Portal Kepegawaian terpisah.
+(Postgres + Auth + Storage). Portal Pegawai dan Portal Verifikasi (Kabid/Kadis/Kepegawaian)
+terpisah.
 
-Login pakai **email + kata sandi**. Pegawai mendaftar sendiri. Ada pemulihan
-kata sandi lewat email (`reset.html`).
+Login pakai **email + kata sandi**. **Tidak ada pendaftaran mandiri** — hanya
+Kepegawaian yang dapat mendaftarkan akun pegawai baru (Portal Kepegawaian →
+Data Pegawai → Tambah Pegawai). Ada pemulihan kata sandi lewat email (`reset.html`).
 
 ## Alur
 
 ```
-Pegawai daftar / masuk (NIP + kata sandi)
+Pegawai mengisi formulir cuti → Preview Surat (A4) → Ajukan Surat
         │
         ▼
-Isi formulir cuti  →  Preview Surat (dokumen A4)  →  Ajukan Surat
+Status: Menunggu Verifikasi Kabid
         │
-        ▼
-Status: Menunggu Verifikasi
-        │
-        ▼
-Admin Kepegawaian  →  Periksa data + dokumen
-        │
-   ┌────┴─────┐
-Tidak sesuai   Sesuai
-   │            │
-Perlu Revisi   Disetujui  →  nomor surat terbit otomatis (+1)
-   │            │              tanda tangan & cap dinas ditempel
-Pegawai         │
-perbaiki &      ▼
-kirim ulang   Cetak / Unduh PDF
+   Kabid memeriksa
+   ┌────┴─────┬──────────────┐
+ Tolak      Revisi         Setuju
+   │           │               │
+   ▼           ▼               ▼
+ END      Pegawai perbaiki   Menunggu Verifikasi Kadis
+          & kirim ulang            │
+                              Kadis memeriksa
+                              ┌─────┴─────┐
+                            Tolak       Setuju
+                              │            │
+                              ▼            ▼
+                             END   Diteruskan ke Kepegawaian
+                                          │
+                                   Kepegawaian memeriksa data,
+                                   terbitkan nomor surat (+1),
+                                   tempel TTD & cap dinas,
+                                   generate PDF
+                                          │
+                                          ▼
+                                      Disetujui → Cetak / Unduh PDF
 ```
 
 ## Menjalankan
@@ -36,8 +45,10 @@ kirim ulang   Cetak / Unduh PDF
 ### 1. Buat project Supabase
 1. https://supabase.com → New project.
 2. **SQL Editor** → tempel isi `db/schema.sql` → **Run**.
+   (Project yang sudah pakai skema lama satu-pintu-admin → jalankan `db/migrasi2.sql`.)
 3. **Authentication → Providers → Email** → matikan *Confirm email*.
-4. Buat akun admin pertama — ikuti komentar di bagian bawah `db/schema.sql`.
+4. Buat akun Kepegawaian pertama — ikuti komentar di bagian bawah `db/schema.sql`.
+   Akun pegawai/Kabid/Kadis berikutnya didaftarkan dari Portal Kepegawaian.
 
 ### 2. Hubungkan frontend
 Edit `assets/config.js`:
@@ -57,13 +68,14 @@ Situs statis — deploy folder ini apa adanya.
 
 | Berkas | Isi |
 |---|---|
-| `index.html` | Halaman masuk / daftar pegawai |
+| `index.html` | Halaman masuk (tanpa pendaftaran mandiri) |
 | `pegawai.html` | Portal pegawai — beranda, ajukan cuti, riwayat, profil |
-| `admin.html` | Portal kepegawaian — antrean, semua pengajuan, data pegawai, pengaturan |
+| `admin.html` | Portal verifikasi — dipakai Kabid, Kadis, dan Kepegawaian (tampilan menyesuaikan peran) |
 | `assets/db.js` | Lapisan data Supabase |
 | `assets/surat.js` | Pembangun dokumen A4 + cetak |
-| `db/schema.sql` | Tabel, Row Level Security, RPC, bucket storage |
-| `db/migrasi.sql` | Migrasi lengkap — jalankan sekali di project Supabase yang sudah ada (kolom template, TTD per pejabat, cap, posisi TTD/cap, TTD pegawai) |
+| `db/schema.sql` | Tabel, Row Level Security, RPC, bucket storage (skema terbaru) |
+| `db/migrasi.sql` | Migrasi 1 — template surat, TTD per pejabat, cap, posisi TTD/cap, TTD pegawai |
+| `db/migrasi2.sql` | Migrasi 2 — alur 3 tahap Kabid/Kadis/Kepegawaian + hapus pendaftaran mandiri |
 
 ## Template surat
 
@@ -79,5 +91,10 @@ sudah terbit tetap tercetak sama; hanya draf/menunggu yang ikut versi terbaru.
 ## Keamanan
 - `anon key` aman di frontend — akses dibatasi Row Level Security per peran.
 - Pegawai hanya melihat/mengubah pengajuannya sendiri.
-- Hanya admin yang dapat menyetujui, meminta revisi, menolak, dan mengubah pengaturan.
-- Penerbitan nomor surat berjalan atomik lewat fungsi `terbitkan_cuti`.
+- Tidak ada pendaftaran mandiri — hanya peran **Kepegawaian** yang dapat membuat akun baru
+  (pakai client Supabase terpisah tanpa sesi tersimpan, supaya sesi Kepegawaian yang sedang
+  login tidak tergantikan oleh akun baru yang dibuat).
+- Kabid meminta revisi/menolak/meneruskan ke Kadis; Kadis menolak/meneruskan ke Kepegawaian;
+  hanya Kepegawaian yang dapat mengubah pengaturan & menerbitkan nomor surat.
+- Penerbitan nomor surat berjalan atomik lewat fungsi `terbitkan_cuti`, dan hanya bisa
+  dijalankan atas pengajuan berstatus **Diteruskan ke Kepegawaian**.
