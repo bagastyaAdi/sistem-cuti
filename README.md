@@ -76,6 +76,7 @@ Situs statis — deploy folder ini apa adanya.
 | `db/schema.sql` | Tabel, Row Level Security, RPC, bucket storage (skema terbaru) |
 | `db/migrasi.sql` | Migrasi 1 — template surat, TTD per pejabat, cap, posisi TTD/cap, TTD pegawai |
 | `db/migrasi2.sql` | Migrasi 2 — alur 3 tahap Kabid/Kadis/Kepegawaian + hapus pendaftaran mandiri |
+| `db/migrasi3.sql` | Migrasi 3 — 6 role (+Sekda, Bupati), 3 jalur persetujuan, unggah PDF ber-TTE tiap tahap, riwayat status, status Selesai (SIMPEG) |
 
 ## Template surat
 

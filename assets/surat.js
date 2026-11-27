@@ -59,6 +59,7 @@
     s = s || {};
     return {
       template: s.template, pejabat_kepala: s.pejabat_kepala, pejabat_atasan: s.pejabat_atasan,
+      pejabat_sekda: s.pejabat_sekda, pejabat_bupati: s.pejabat_bupati,
       ttd_path: s.ttd_path, ttd_atasan_path: s.ttd_atasan_path, cap_path: s.cap_path,
       legal_pos: s.legal_pos, show_legal: s.show_legal,
     };
@@ -67,26 +68,34 @@
   function chk(on) { return on ? '<span class="chk">&#10003;</span>' : ""; }
 
   function catatanStatus(p) {
-    if (p.status === S.SETUJU) return "Diverifikasi &amp; diterbitkan oleh Kepegawaian pada " + fmtID(p.tgl_surat) + ".";
-    if (p.status === S.TOLAK) return "Pengajuan tidak disetujui oleh " + (p.kadis_keputusan === "Ditolak" ? "Kadis" : "Kabid") + ".";
-    if (p.status === S.REVISI) return "Perlu revisi &mdash; " + esc(p.catatan_revisi || "silakan perbaiki data lalu kirim ulang.");
-    if (p.status === S.MENUNGGU_KADIS) return "Disetujui Kabid &mdash; menunggu verifikasi Kadis.";
-    if (p.status === S.DITERUSKAN) return "Disetujui Kadis &mdash; menunggu diproses Kepegawaian untuk penerbitan nomor.";
-    return "Draf &mdash; menunggu verifikasi Kabid. Nomor surat terbit otomatis setelah disetujui Kadis &amp; diproses Kepegawaian.";
+    if (p.status === S.SELESAI) return "Selesai &mdash; nomor diterbitkan " + fmtID(p.tgl_surat) + " dan data telah diinput ke SIMPEG oleh Kepegawaian.";
+    if (p.status === S.SETUJU) return "Nomor surat diterbitkan oleh Kepegawaian pada " + fmtID(p.tgl_surat) + ".";
+    if (p.status === S.TOLAK || p.status === S.REVISI) return esc(p.status) + " &mdash; " + esc(p.catatan_revisi || "");
+    if (p.status) return esc(p.status) + ". Nomor surat terbit otomatis setelah seluruh persetujuan diperoleh.";
+    return "Draf.";
   }
 
   // p = row pengajuan (dengan p.pemohon); s = row pengaturan (live). preview: paksa template tertentu.
   function suratHTML(p, s, previewTpl) {
     var cfg = previewTpl
       ? { template: previewTpl, pejabat_kepala: (s || {}).pejabat_kepala, pejabat_atasan: (s || {}).pejabat_atasan,
+          pejabat_sekda: (s || {}).pejabat_sekda, pejabat_bupati: (s || {}).pejabat_bupati,
           ttd_path: (s || {}).ttd_path, ttd_atasan_path: (s || {}).ttd_atasan_path, cap_path: (s || {}).cap_path,
           legal_pos: (s || {}).legal_pos, show_legal: (s || {}).show_legal }
       : effectiveCfg(p, s);
     var T = mergeTpl(cfg.template);
     var m = p.pemohon || {};
     var pk = cfg.pejabat_kepala || {}, pa = cfg.pejabat_atasan || {};
-    var decKabid = p.kabid_keputusan === "Disetujui" ? "ok" : p.kabid_keputusan === "Ditolak" ? "no" : "";
-    var decKadis = p.kadis_keputusan === "Disetujui" ? "ok" : p.kadis_keputusan === "Ditolak" ? "no" : "";
+    // Bagian VII (atasan langsung) & VIII (pejabat berwenang) mengikuti jalur pemohon:
+    // pegawai: Kabid & Kadis; kabid: Kadis & Kadis; kadis: Sekda & Bupati.
+    var dec = function (k) { var v = p[k + "_keputusan"]; return v === "Disetujui" ? "ok" : (v === "Ditolak" || v === "Revisi") ? "no" : ""; };
+    var jalur = p.jalur || "pegawai";
+    if (jalur === "kadis") { pa = cfg.pejabat_sekda || {}; pk = cfg.pejabat_bupati || {}; }
+    else if (jalur === "kabid") { pa = pk; }
+    var decKabid = dec(jalur === "kadis" ? "sekda" : jalur === "kabid" ? "kadis" : "kabid");
+    var decKadis = dec(jalur === "kadis" ? "bupati" : "kadis");
+    var ttdVII = jalur === "kadis" ? "" : jalur === "kabid" ? cfg.ttd_path : cfg.ttd_atasan_path;
+    var ttdVIII = jalur === "kadis" ? "" : cfg.ttd_path;
     var legalKabid = decKabid === "ok" && cfg.show_legal !== false;
     var legalKadis = decKadis === "ok" && cfg.show_legal !== false;
     var J = function (k) { return p.jenis === k; };
@@ -205,10 +214,10 @@
       + ttdPemohon(m) + "(" + esc(m.nama) + ")<br>NIP. " + esc(m.nip) + "</td></tr></table>"
 
       + '<table class="sec"><tr><td colspan="4" class="st">' + esc(T.sec["7"]) + "</td></tr>"
-      + keputusanRows(132, decKabid ? sigArea(pa, 100, cfg.ttd_atasan_path, false, "bidang", legalKabid) : "", decKabid) + "</table>"
+      + keputusanRows(132, decKabid ? sigArea(pa, 100, ttdVII, false, "bidang", legalKabid) : "", decKabid) + "</table>"
 
       + '<table class="sec"><tr><td colspan="4" class="st">' + esc(T.sec["8"]) + "</td></tr>"
-      + keputusanRows(140, decKadis ? sigArea(pk, 108, cfg.ttd_path, true, "dinas", legalKadis) : "", decKadis) + "</table>"
+      + keputusanRows(140, decKadis ? sigArea(pk, 108, ttdVIII, jalur !== "kadis", "dinas", legalKadis) : "", decKadis) + "</table>"
 
       + (T.catatan_kaki ? '<div style="margin-top:8px;font-size:11px">' + esc(T.catatan_kaki) + "</div>" : "")
       + '<div style="margin-top:8px;font-size:11px;color:#555">' + catatanStatus(p) + "</div>"

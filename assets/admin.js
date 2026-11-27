@@ -7,8 +7,8 @@
   if (!DB.configured) { document.body.innerHTML = '<div class="wrap"><p class="alert alert-bad">Server belum dikonfigurasi. Isi assets/config.js.</p></div>'; return; }
 
   var me = null, pengaturan = null, rows = [], pegawai = [];
-  var SB_NAME = { kabid: "Kabid", kadis: "Kadis", kepegawaian: "Kepegawaian" };
-  var QUEUE_STATUS = { kabid: S.MENUNGGU_KABID, kadis: S.MENUNGGU_KADIS, kepegawaian: S.DITERUSKAN };
+  var SB_NAME = DB.ROLE_LABEL;
+  var QUEUE_STATUS = DB.ANTREAN;
   function myQueue() { return QUEUE_STATUS[me.role]; }
 
   // ---- tema: default ikut tema HP, tombol untuk memaksa terang/gelap ----
@@ -64,6 +64,12 @@
     if (me.role !== "kepegawaian") {
       document.querySelectorAll('[data-role="kepegawaian"]').forEach(function (a) { a.remove(); });
     }
+    if (DB.AWAL[me.role]) { // Kabid/Kadis juga pemohon: tautan ke portal cuti pribadi
+      var nav = document.querySelector('#sidebar [data-tab="beranda"]').parentNode;
+      var ln = document.createElement("a"); ln.href = "pegawai.html"; ln.textContent = "Cuti Saya"; nav.appendChild(ln);
+    }
+    $("tpRole").innerHTML = Object.keys(ROLE_LABEL).map(function (k) { return '<option value="' + k + '">' + ROLE_LABEL[k] + "</option>"; }).join("");
+    $("filterStatus").innerHTML = '<option value="">Semua status</option>' + Object.keys(S).map(function (k) { return "<option>" + S[k] + "</option>"; }).join("");
     fillPengaturan();
     await reload();
     $("loading").hidden = true;
@@ -79,7 +85,7 @@
   function renderStats() {
     var thisMonth = new Date().getMonth();
     $("stPeriksa").textContent = rows.filter(function (r) { return r.status === myQueue(); }).length;
-    $("stSetuju").textContent = rows.filter(function (r) { return r.status === S.SETUJU && r.tgl_surat && new Date(r.tgl_surat).getMonth() === thisMonth; }).length;
+    $("stSetuju").textContent = rows.filter(function (r) { return (r.status === S.SETUJU || r.status === S.SELESAI) && r.tgl_surat && new Date(r.tgl_surat).getMonth() === thisMonth; }).length;
     $("stPeg").textContent = pegawai.length;
   }
 
@@ -105,10 +111,8 @@
   function renderSemua() {
     // Kabid hanya tampil antrean miliknya; Kadis juga; Kepegawaian tampil semua
     var baseList;
-    if (me.role === "kabid") {
-      baseList = rows.filter(function (r) { return r.status === S.MENUNGGU_KABID; });
-    } else if (me.role === "kadis") {
-      baseList = rows.filter(function (r) { return r.status === S.MENUNGGU_KADIS; });
+    if (me.role !== "kepegawaian") {
+      baseList = rows.filter(function (r) { return r.status === myQueue(); });
     } else {
       var f = $("filterStatus").value;
       baseList = f ? rows.filter(function (r) { return r.status === f; }) : rows;
@@ -134,7 +138,7 @@
   // Filter dropdown hanya untuk kepegawaian
   $("filterStatus").addEventListener("change", renderSemua);
 
-  var ROLE_LABEL = { pegawai: "Pegawai", kabid: "Kabid", kadis: "Kadis", kepegawaian: "Kepegawaian" };
+  var ROLE_LABEL = DB.ROLE_LABEL;
   function renderPegawai() {
     var q = ($("pegSearch").value || "").trim().toLowerCase();
     var list = q
@@ -266,45 +270,68 @@
     SURAT.render(SURAT.html(r, pengaturan));
     $("modalTitle").textContent = "Formulir Cuti — " + r.pemohon.nama;
     var bar = $("dokBar");
-    if (r.dokumen && r.dokumen.length) {
-      var fico = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-3px;margin-right:4px"><path d="M8 3h6l5 5v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5"/></svg>';
-      bar.innerHTML = "Dokumen pendukung: " + r.dokumen.map(function (d) {
-        return '<a class="doklink" href="' + DB.docUrl(d.path) + '" target="_blank" rel="noopener">' + fico + esc(d.name) + '</a>';
-      }).join(" &nbsp; ");
-      bar.hidden = false;
-    } else bar.hidden = true;
+    var fico = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-3px;margin-right:4px"><path d="M8 3h6l5 5v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5"/></svg>';
+    var link = function (d, label) { return '<a class="doklink" href="' + DB.docUrl(d.path) + '" target="_blank" rel="noopener">' + fico + esc(label || d.name) + '</a>'; };
+    var info = [];
+    var tte = DB.tteTerakhir(r);
+    if (tte) info.push("PDF ber-TTE terakhir (" + esc(ROLE_LABEL[tte.role] || tte.role) + "): " + link(tte));
+    if (r.dokumen && r.dokumen.length) info.push("Dokumen pendukung: " + r.dokumen.map(function (d) { return link(d); }).join(" &nbsp; "));
+    if (r.catatan_revisi) info.push("Keterangan: " + esc(r.catatan_revisi));
+    if (r.riwayat && r.riwayat.length) info.push("Riwayat: " + r.riwayat.map(function (h) {
+      return fmtID(String(h.at).slice(0, 10)) + " — " + esc(h.aksi) + " (" + esc(h.oleh || "") + ")" + (h.catatan ? ": " + esc(h.catatan) : "");
+    }).join("<br>"));
+    bar.innerHTML = info.join("<br>"); bar.hidden = !info.length;
 
     var act = $("modalActions"); act.innerHTML = "";
-    if (review && r.status === myQueue() && me.role === "kabid") {
-      mk("Setujui &amp; Teruskan ke Kadis", "btn-primary", async function (btn) {
+    var mine = review && r.status === myQueue();
+    function linkBtn(label) {
+      if (!tte) return;
+      var a = document.createElement("a"); a.className = "btn btn-sm btn-ghost"; a.href = DB.docUrl(tte.path);
+      a.target = "_blank"; a.rel = "noopener"; a.textContent = label; act.appendChild(a);
+    }
+    if (mine && me.role !== "kepegawaian") {
+      // Pejabat: setuju = unduh PDF, TTE mandiri di layanan TTE instansi, unggah PDF ber-TTE, teruskan.
+      // Revisi / tolak wajib disertai keterangan.
+      linkBtn("1. Unduh PDF");
+      var lbl = document.createElement("label"); lbl.className = "btn btn-sm btn-ghost"; lbl.textContent = "2. Unggah PDF ber-TTE";
+      var fin = document.createElement("input"); fin.type = "file"; fin.accept = "application/pdf"; fin.hidden = true;
+      lbl.appendChild(fin); act.appendChild(lbl);
+      var ok = mk("3. Setujui &amp; Teruskan", "btn-primary", async function (btn) {
         btn.disabled = true; btn.textContent = "Memproses…";
-        try { await DB.kabidSetujui(r.id); close(); await reload(); }
-        catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
+        try { await DB.putuskan(r, me, "setuju", "", fin.files[0]); close(); await reload(); }
+        catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; btn.innerHTML = "3. Setujui &amp; Teruskan"; }
       });
-      mk("Tolak", "btn-danger", async function (btn) {
-        if (!confirm("Tolak pengajuan ini?")) return;
-        btn.disabled = true;
-        try { await DB.kabidTolak(r.id); close(); await reload(); } catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
+      ok.disabled = true;
+      fin.onchange = function () { ok.disabled = !fin.files[0]; lbl.firstChild.textContent = fin.files[0] ? "2. " + fin.files[0].name : "2. Unggah PDF ber-TTE"; };
+      [["revisi", "Kembalikan untuk Revisi", "btn-ghost"], ["tolak", "Tolak", "btn-danger"]].forEach(function (x) {
+        mk(x[1], x[2], async function (btn) {
+          var ket = prompt("Keterangan " + (x[0] === "revisi" ? "revisi" : "penolakan") + " (wajib):", "");
+          if (ket == null) return;
+          if (!ket.trim()) return alert("Keterangan wajib diisi.");
+          btn.disabled = true;
+          try { await DB.putuskan(r, me, x[0], ket); close(); await reload(); }
+          catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
+        });
       });
-    } else if (review && r.status === myQueue() && me.role === "kadis") {
-      mk("Setujui &amp; Teruskan ke Kepegawaian", "btn-primary", async function (btn) {
-        btn.disabled = true; btn.textContent = "Memproses…";
-        try { await DB.kadisSetujui(r.id); close(); await reload(); }
-        catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
-      });
-      mk("Tolak", "btn-danger", async function (btn) {
-        if (!confirm("Tolak pengajuan ini?")) return;
-        btn.disabled = true;
-        try { await DB.kadisTolak(r.id); close(); await reload(); } catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
-      });
-    } else if (review && r.status === myQueue() && me.role === "kepegawaian") {
-      mk("Proses &amp; Terbitkan Nomor", "btn-primary", async function (btn) {
+    } else if (mine && me.role === "kepegawaian") {
+      linkBtn("Periksa PDF ber-TTE");
+      mk("Data &amp; TTE Lengkap — Terbitkan Nomor", "btn-primary", async function (btn) {
+        if (!confirm("Kelengkapan data dan TTE seluruh pejabat sudah diperiksa?")) return;
         btn.disabled = true; btn.textContent = "Memproses…";
         try { await DB.setujuiTerbitkan(r.id); close(); await reload(); }
         catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
       });
-    } else if (r.status === S.SETUJU) {
-      mk("Cetak / Unduh PDF", "btn-primary", function () { SURAT.cetak(); });
+    } else if (r.status === S.SETUJU || r.status === S.SELESAI) {
+      linkBtn("Unduh Surat Final (PDF ber-TTE)");
+      mk("Cetak Surat", "btn-ghost", function () { SURAT.cetak(); });
+      if (me.role === "kepegawaian" && r.status === S.SETUJU) {
+        mk("Sudah Diinput ke SIMPEG — Selesai", "btn-primary", async function (btn) {
+          if (!confirm("Data cuti ini sudah diinput manual ke SIMPEG?")) return;
+          btn.disabled = true;
+          try { await DB.selesaikan(r, me); close(); await reload(); }
+          catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
+        });
+      }
     }
     $("modal").hidden = false;
 
@@ -322,6 +349,9 @@
     $("nmFormat").value = s.nomor_format || ""; $("nmNext").value = s.counter || 1; nmPrev();
     $("kJab").value = k.jabatan || ""; $("kNama").value = k.nama || ""; $("kNip").value = k.nip || "";
     $("aJab").value = a.jabatan || ""; $("aNama").value = a.nama || ""; $("aNip").value = a.nip || "";
+    var sk = s.pejabat_sekda || {}, bp = s.pejabat_bupati || {};
+    $("sJab").value = sk.jabatan || ""; $("sNama").value = sk.nama || ""; $("sNip").value = sk.nip || "";
+    $("bJab").value = bp.jabatan || ""; $("bNama").value = bp.nama || ""; $("bNip").value = bp.nip || "";
     $("chkLegal").checked = s.show_legal !== false;
     paintImg("ttdPrev", s.ttd_path); paintImg("ttdAtasanPrev", s.ttd_atasan_path); paintImg("capPrev", s.cap_path);
     writePos(s.legal_pos);
@@ -419,6 +449,8 @@
     var r = await DB.simpanPengaturan({
       pejabat_kepala: { jabatan: $("kJab").value.trim(), nama: $("kNama").value.trim(), nip: $("kNip").value.trim() },
       pejabat_atasan: { jabatan: $("aJab").value.trim(), nama: $("aNama").value.trim(), nip: $("aNip").value.trim() },
+      pejabat_sekda: { jabatan: $("sJab").value.trim(), nama: $("sNama").value.trim(), nip: $("sNip").value.trim() },
+      pejabat_bupati: { jabatan: $("bJab").value.trim(), nama: $("bNama").value.trim(), nip: $("bNip").value.trim() },
     });
     if (r.error) return alert("Gagal: " + r.error.message);
     pengaturan = await DB.getPengaturan(true); flash(e.target);

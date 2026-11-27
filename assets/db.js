@@ -21,17 +21,27 @@
   var STATUS = {
     MENUNGGU_KABID: "Menunggu Verifikasi Kabid",
     MENUNGGU_KADIS: "Menunggu Verifikasi Kadis",
+    MENUNGGU_SEKDA: "Menunggu Verifikasi Sekda",
+    MENUNGGU_BUPATI: "Menunggu Verifikasi Bupati",
     DITERUSKAN: "Diteruskan ke Kepegawaian",
     SETUJU: "Disetujui",
+    SELESAI: "Selesai",
+    REVISI: "Perlu Revisi",
     TOLAK: "Tidak Disetujui",
   };
+  // Jalur persetujuan ditentukan jabatan (role) pemohon.
+  var AWAL = { pegawai: STATUS.MENUNGGU_KABID, kabid: STATUS.MENUNGGU_KADIS, kadis: STATUS.MENUNGGU_SEKDA };
+  // Status antrean tiap pejabat & status sesudah pejabat itu menyetujui.
+  var ANTREAN = { kabid: STATUS.MENUNGGU_KABID, kadis: STATUS.MENUNGGU_KADIS, sekda: STATUS.MENUNGGU_SEKDA,
+                  bupati: STATUS.MENUNGGU_BUPATI, kepegawaian: STATUS.DITERUSKAN };
+  var LANJUT = { kabid: STATUS.MENUNGGU_KADIS, kadis: STATUS.DITERUSKAN, sekda: STATUS.MENUNGGU_BUPATI, bupati: STATUS.DITERUSKAN };
+  var ROLE_LABEL = { pegawai: "Pegawai", kabid: "Kabid", kadis: "Kadis", sekda: "Sekda", bupati: "Bupati", kepegawaian: "Kepegawaian" };
   function badge(st){
-    if(st===STATUS.SETUJU) return '<span class="badge b-ok">Disetujui</span>';
-    if(st===STATUS.TOLAK)  return '<span class="badge b-bad">Tidak Disetujui</span>';
-    if(st===STATUS.MENUNGGU_KADIS) return '<span class="badge b-warn">Menunggu Verifikasi Kadis</span>';
-    if(st===STATUS.DITERUSKAN)     return '<span class="badge b-warn">Diteruskan ke Kepegawaian</span>';
-    return '<span class="badge b-warn">Menunggu Verifikasi Kabid</span>';
+    var cls = (st===STATUS.SETUJU || st===STATUS.SELESAI) ? "b-ok" : (st===STATUS.TOLAK || st===STATUS.REVISI) ? "b-bad" : "b-warn";
+    return '<span class="badge ' + cls + '">' + esc(st || STATUS.MENUNGGU_KABID) + '</span>';
   }
+  function dalamProses(st){ return /^Menunggu|^Diteruskan/.test(st || ""); }
+  function tteTerakhir(r){ var a = r.dokumen_tte || []; return a.length ? a[a.length-1] : null; }
 
   // ---- auth ----
   async function currentProfile(){
@@ -130,49 +140,70 @@
     var r = await sb.from("pengajuan").select(SEL).order("created_at",{ascending:false});
     if(r.error) throw r.error; return r.data;
   }
-  async function buatPengajuan(uid, f){
+  function catat(r, me, aksi, catatan){
+    return (r && r.riwayat || []).concat([{ at: new Date().toISOString(), oleh: me.nama, role: me.role, aksi: aksi, catatan: catatan || "" }]);
+  }
+  function tteItem(doc, me){ return { name: doc.name, path: doc.path, role: me.role, oleh: me.nama, at: new Date().toISOString() }; }
+
+  // Pemohon (Pegawai/Kabid/Kadis) mengirim pengajuan beserta PDF ber-TTE miliknya.
+  async function buatPengajuan(me, f){
+    if(!AWAL[me.role]) throw new Error("Peran ini tidak dapat mengajukan cuti.");
     var row = {
-      pemohon: uid, jenis: f.jenis, alasan: f.alasan.trim(),
+      pemohon: me.id, jalur: me.role, jenis: f.jenis, alasan: f.alasan.trim(),
       mulai: f.mulai, selesai: f.selesai, alamat: (f.alamat||"").trim(),
       telp: f.telp.trim(), sisa_n: +f.sisa_n||6, dokumen: f.dokumen||[],
-      status: STATUS.MENUNGGU_KABID, tgl_ajukan: todayISO(),
+      dokumen_tte: [tteItem(f.tte, me)], riwayat: catat(null, me, "Pengajuan dikirim dengan PDF ber-TTE pemohon"),
+      status: AWAL[me.role], tgl_ajukan: todayISO(),
     };
     var r = await sb.from("pengajuan").insert(row).select(SEL).single();
     if(r.error) throw r.error; return r.data;
   }
+  // Pemohon mengirim ulang pengajuan berstatus Perlu Revisi.
+  async function revisiKirimUlang(old, me, f){
+    var r = await sb.from("pengajuan").update({
+      jenis: f.jenis, alasan: f.alasan.trim(), mulai: f.mulai, selesai: f.selesai,
+      alamat: (f.alamat||"").trim(), telp: f.telp.trim(), sisa_n: +f.sisa_n||6,
+      dokumen: (f.dokumen && f.dokumen.length) ? f.dokumen : old.dokumen,
+      dokumen_tte: [tteItem(f.tte, me)], riwayat: catat(old, me, "Pengajuan diperbaiki dan dikirim ulang"),
+      status: AWAL[old.jalur || me.role], catatan_revisi: "",
+      kabid_keputusan: "", kadis_keputusan: "", sekda_keputusan: "", bupati_keputusan: "",
+      updated_at: new Date().toISOString(),
+    }).eq("id", old.id).select(SEL).single();
+    if(r.error) throw r.error; return r.data;
+  }
 
-  // ---- alur verifikasi Kabid -> Kadis -> Kepegawaian ----
-  async function kabidSetujui(id){
-    var uid = (await sb.auth.getUser()).data.user.id;
-    var r = await sb.from("pengajuan").update({
-      status: STATUS.MENUNGGU_KADIS, kabid_keputusan: "Disetujui", kabid_oleh: uid, kabid_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }).eq("id", id).select(SEL).single();
-    if(r.error) throw r.error; return r.data;
+  // Keputusan pejabat (Kabid/Kadis/Sekda/Bupati). aksi: "setuju" | "revisi" | "tolak".
+  // Setuju wajib disertai PDF ber-TTE pejabat; revisi/tolak wajib disertai keterangan.
+  async function putuskan(r, me, aksi, catatan, fileTte){
+    var role = me.role, now = new Date().toISOString();
+    if(!LANJUT[role] || r.status !== ANTREAN[role]) throw new Error("Pengajuan ini tidak berada di antrean Anda.");
+    var patch = { updated_at: now };
+    patch[role + "_oleh"] = me.id; patch[role + "_at"] = now;
+    if(aksi === "setuju"){
+      if(!fileTte) throw new Error("Unggah dahulu dokumen PDF yang sudah dibubuhi TTE.");
+      var doc = await uploadDokumen(me.id, fileTte);
+      patch[role + "_keputusan"] = "Disetujui";
+      patch.status = LANJUT[role];
+      patch.dokumen_tte = (r.dokumen_tte || []).concat([tteItem(doc, me)]);
+      patch.riwayat = catat(r, me, "Disetujui " + ROLE_LABEL[role] + ", diteruskan: " + patch.status);
+    } else {
+      if(!String(catatan || "").trim()) throw new Error("Keterangan wajib diisi.");
+      patch[role + "_keputusan"] = aksi === "revisi" ? "Revisi" : "Ditolak";
+      patch.status = aksi === "revisi" ? STATUS.REVISI : STATUS.TOLAK;
+      patch.catatan_revisi = catatan.trim();
+      patch.riwayat = catat(r, me, (aksi === "revisi" ? "Dikembalikan untuk revisi oleh " : "Ditolak oleh ") + ROLE_LABEL[role], catatan.trim());
+    }
+    var u = await sb.from("pengajuan").update(patch).eq("id", r.id).select(SEL).single();
+    if(u.error) throw u.error; return u.data;
   }
-  async function kabidTolak(id){
-    var uid = (await sb.auth.getUser()).data.user.id;
-    var r = await sb.from("pengajuan").update({
-      status: STATUS.TOLAK, kabid_keputusan: "Ditolak", kabid_oleh: uid, kabid_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }).eq("id", id).select(SEL).single();
-    if(r.error) throw r.error; return r.data;
-  }
-  async function kadisSetujui(id){
-    var uid = (await sb.auth.getUser()).data.user.id;
-    var r = await sb.from("pengajuan").update({
-      status: STATUS.DITERUSKAN, kadis_keputusan: "Disetujui", kadis_oleh: uid, kadis_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }).eq("id", id).select(SEL).single();
-    if(r.error) throw r.error; return r.data;
-  }
-  async function kadisTolak(id){
-    var uid = (await sb.auth.getUser()).data.user.id;
-    var r = await sb.from("pengajuan").update({
-      status: STATUS.TOLAK, kadis_keputusan: "Ditolak", kadis_oleh: uid, kadis_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }).eq("id", id).select(SEL).single();
-    if(r.error) throw r.error; return r.data;
+  // Kepegawaian menandai data cuti sudah diinput manual ke SIMPEG -> Selesai.
+  async function selesaikan(r, me){
+    if(r.status !== STATUS.SETUJU) throw new Error("Terbitkan nomor surat terlebih dahulu.");
+    var u = await sb.from("pengajuan").update({
+      status: STATUS.SELESAI, simpeg_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      riwayat: catat(r, me, "Diinput ke SIMPEG, administrasi selesai"),
+    }).eq("id", r.id).select(SEL).single();
+    if(u.error) throw u.error; return u.data;
   }
   async function hapusPengajuan(id){
     var r = await sb.from("pengajuan").delete().eq("id", id);
@@ -202,6 +233,8 @@
 
   window.DB = {
     configured: configured, sb: sb, STATUS: STATUS, badge: badge,
+    AWAL: AWAL, ANTREAN: ANTREAN, LANJUT: LANJUT, ROLE_LABEL: ROLE_LABEL, dalamProses: dalamProses, tteTerakhir: tteTerakhir,
+    putuskan: putuskan, selesaikan: selesaikan, revisiKirimUlang: revisiKirimUlang,
     fmtID:fmtID, todayISO:todayISO, addDays:addDays, hariCuti:hariCuti, esc:esc, initials:initials, rupiah:rupiah, BULAN:BULAN,
     login:login, logout:logout, tambahPegawai:tambahPegawai, currentProfile:currentProfile, onAuth:onAuth,
     lupaSandi:lupaSandi, gantiSandiPemulihan:gantiSandiPemulihan,
@@ -209,7 +242,6 @@
     getPengaturan:getPengaturan, simpanPengaturan:simpanPengaturan, uploadLegal:uploadLegal,
     pengajuanSaya:pengajuanSaya, semuaPengajuan:semuaPengajuan, buatPengajuan:buatPengajuan,
     hapusPengajuan:hapusPengajuan, setujuiTerbitkan:setujuiTerbitkan,
-    kabidSetujui:kabidSetujui, kabidTolak:kabidTolak, kadisSetujui:kadisSetujui, kadisTolak:kadisTolak,
     uploadDokumen:uploadDokumen, uploadTtdPegawai:uploadTtdPegawai, docUrl:docUrl,
   };
 })();
