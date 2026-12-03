@@ -440,9 +440,19 @@ a {
     min-height: 66px;
     margin: 0 -20px;
     padding: 10px 20px;
+    background: none;
+  }
+  /* Latar header membentang penuh selebar area konten (bukan hanya 1080px) */
+  .page-head::before {
+    content: "";
+    position: absolute;
+    inset: 0 -100vmax;
+    z-index: -1;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
   }
+  .layout  { overflow-x: clip; }
+  .sidebar { z-index: 30; }
 }
 
 
