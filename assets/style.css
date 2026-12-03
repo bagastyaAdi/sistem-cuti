@@ -1245,3 +1245,11 @@ details.bagian .field    { margin-bottom: 10px; }
   #printArea .paper .sig           { page-break-inside: avoid; }
   #printArea .paper img            { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+/* Tombol mata pada kolom kata sandi */
+.pw-wrap          { position: relative; }
+.pw-wrap input    { width: 100%; padding-right: 42px; }
+.pw-eye           { position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+                    display: grid; place-items: center; width: 34px; height: 34px;
+                    border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: var(--radius-sm); }
+.pw-eye:hover     { color: inherit; }

@@ -247,3 +247,30 @@
     uploadDokumen:uploadDokumen, uploadTtdPegawai:uploadTtdPegawai, docUrl:docUrl,
   };
 })();
+
+/* Tombol mata "lihat kata sandi" untuk setiap kolom kata sandi (semua halaman memuat db.js). */
+(function () {
+  var MATA = '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
+  var CORET = MATA + '<path d="M3 3l18 18"/>';
+  function ikon(p) {
+    return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + "</svg>";
+  }
+  document.querySelectorAll('input[type="password"]').forEach(function (inp) {
+    var wrap = document.createElement("div");
+    wrap.className = "pw-wrap";
+    inp.parentNode.insertBefore(wrap, inp);
+    wrap.appendChild(inp);
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "pw-eye";
+    b.setAttribute("aria-label", "Tampilkan kata sandi");
+    b.innerHTML = ikon(MATA);
+    b.onclick = function () {
+      var lihat = inp.type === "password";
+      inp.type = lihat ? "text" : "password";
+      b.innerHTML = ikon(lihat ? CORET : MATA);
+      b.setAttribute("aria-label", lihat ? "Sembunyikan kata sandi" : "Tampilkan kata sandi");
+    };
+    wrap.appendChild(b);
+  });
+})();
