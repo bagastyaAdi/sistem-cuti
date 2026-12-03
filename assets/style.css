@@ -1016,8 +1016,8 @@ table.data tr:last-child td { border-bottom: 0; }
 .paper {
   background: #fff;
   color: #111;
-  width: 794px;
-  min-height: 1123px;
+  width: 813px;      /* F4 215 mm @96dpi */
+  min-height: 1247px; /* F4 330 mm */
   padding: 40px 48px;
   margin: 0 auto;
   line-height: 1.42;
@@ -1190,7 +1190,7 @@ details.bagian .field    { margin-bottom: 10px; }
    ------------------------------------------------------------ */
 
 @media print {
-  @page { size: A4 portrait; margin: 12mm; }
+  @page { size: 215mm 330mm; margin: 12mm; } /* F4 (folio) */
 
   html, body { background: #fff; }
 
@@ -1219,17 +1219,18 @@ details.bagian .field    { margin-bottom: 10px; }
 
   #modal .modal-h,
   #modalActions,
-  #dokBar { display: none !important; }
+  #dokBar,
+  #ketBox { display: none !important; }
 
   #modal .modal-b { padding: 0; }
 
   .paperbox { background: none; padding: 0; overflow: visible !important; }
   #printArea { overflow: visible !important; }
 
-  /* Surat: lebar A4 (186mm = A4 minus margin 12mm kiri + kanan) */
+  /* Surat: lebar F4 (191mm = 215mm minus margin 12mm kiri + kanan) */
   #printArea .paper {
     transform: none !important;
-    width: 186mm !important;
+    width: 191mm !important;
     min-height: 0;
     margin: 0;
     padding: 0;

@@ -1,4 +1,4 @@
-/* Pembangun dokumen cuti (A4) + cetak.
+/* Pembangun dokumen cuti (F4) + cetak.
    Seluruh teks tetap surat diambil dari "template" yang bisa diedit admin
    (tersimpan di pengaturan.template). Bila sebuah field kosong -> pakai bawaan.
    Surat yang SUDAH disetujui memakai snapshot template saat penerbitan
@@ -226,10 +226,10 @@
 
   function cetak() { window.print(); }
 
-  // Surat SELALU tata letak A4 penuh (lebar 820px) — tak pernah reflow/responsif.
+  // Surat SELALU tata letak F4 penuh (lebar 813px) — tak pernah reflow/responsif.
   // Di layar sempit seluruh halaman diperkecil (transform: scale) supaya utuh &
-  // proporsi A4 terjaga; pengguna bisa cubit-zoom untuk perbesar. Saat cetak,
-  // transform di-reset (@media print) → kembali A4 penuh.
+  // proporsi F4 terjaga; pengguna bisa cubit-zoom untuk perbesar. Saat cetak,
+  // transform di-reset (@media print) → kembali F4 penuh.
   function fit() {
     var pa = document.getElementById("printArea");
     var paper = pa && pa.querySelector(".paper");
