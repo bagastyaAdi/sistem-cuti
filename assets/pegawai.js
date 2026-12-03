@@ -94,8 +94,6 @@
     el.innerHTML = rows.map(function (r) {
       var act = '<button class="btn btn-ghost btn-sm" data-act="lihat" data-id="' + r.id + '">Lihat</button>';
       if (r.status === S.SETUJU || r.status === S.SELESAI) act += ' <button class="btn btn-primary btn-sm" data-act="pdf" data-id="' + r.id + '">Unduh PDF</button>';
-      var tte = DB.tteTerakhir(r);
-      if (tte) act += ' <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="' + DB.docUrl(tte.path) + '">PDF ber-TTE terakhir</a>';
       if (r.status === S.REVISI) act += ' <button class="btn btn-danger btn-sm" data-act="perbaiki" data-id="' + r.id + '">Perbaiki</button>';
       return '<div class="item">'
         + '<div class="spread"><span class="t">Cuti ' + esc(r.jenis) + '</span>' + DB.badge(r.status) + '</div>'
@@ -241,28 +239,18 @@
     $("modalTitle").textContent = isPreview ? "Preview Surat" : "Formulir Permohonan Cuti";
     var act = $("modalActions"); act.innerHTML = "";
     if (isPreview) {
-      // Alur TTE: 1) unduh surat sebagai PDF, 2) TTE mandiri di layanan TTE instansi,
-      // 3) unggah kembali PDF ber-TTE, 4) ajukan.
-      mk("1. Unduh PDF", "btn-ghost", SURAT.cetak);
-      var lbl = document.createElement("label"); lbl.className = "btn btn-sm btn-ghost"; lbl.textContent = "2. Unggah PDF ber-TTE";
-      var fin = document.createElement("input"); fin.type = "file"; fin.accept = "application/pdf"; fin.hidden = true;
-      lbl.appendChild(fin); act.appendChild(lbl);
-      var ok = mk("3. Ajukan Surat", "btn-primary", async function () {
-        var f = fin.files[0];
-        if (!f) return alert("Unggah dahulu PDF yang sudah dibubuhi TTE.");
-        if (f.size > 5 * 1024 * 1024) return alert("PDF melebihi 5 MB.");
+      // Mengajukan dari akun sendiri = tanda tangan sah pemohon (dibubuhkan otomatis pada surat).
+      var ok = mk("Ajukan &amp; Tandatangani", "btn-primary", async function () {
+        if (!confirm("Ajukan surat ini? Pengajuan dari akun Anda berlaku sebagai tanda tangan sah Anda.")) return;
         ok.disabled = true; ok.textContent = "Mengirim…";
         try {
-          draft.tte = await DB.uploadDokumen(me.id, f);
           var old = draft.edit && rows.find(function (x) { return x.id === draft.edit; });
           if (old) await DB.revisiKirimUlang(old, me, draft);
           else await DB.buatPengajuan(me, draft);
           close(); editId = null; draft = null;
           await reload(); tab("riwayat");
-        } catch (ex) { alert("Gagal mengirim: " + ex.message); ok.disabled = false; ok.textContent = "3. Ajukan Surat"; }
+        } catch (ex) { alert("Gagal mengirim: " + ex.message); ok.disabled = false; ok.innerHTML = "Ajukan &amp; Tandatangani"; }
       });
-      ok.disabled = true;
-      fin.onchange = function () { ok.disabled = !fin.files[0]; lbl.firstChild.textContent = fin.files[0] ? "2. " + fin.files[0].name : "2. Unggah PDF ber-TTE"; };
       mk("Edit", "btn-ghost", function () { close(); });
     } else if (canPrint || row.status === S.SETUJU || row.status === S.SELESAI) {
       mk("Cetak / Unduh PDF", "btn-primary", SURAT.cetak);

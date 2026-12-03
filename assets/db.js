@@ -145,16 +145,16 @@
   function catat(r, me, aksi, catatan){
     return (r && r.riwayat || []).concat([{ at: new Date().toISOString(), oleh: me.nama, role: me.role, aksi: aksi, catatan: catatan || "" }]);
   }
-  function tteItem(doc, me){ return { name: doc.name, path: doc.path, role: me.role, oleh: me.nama, at: new Date().toISOString() }; }
 
-  // Pemohon (Pegawai/Kabid/Kadis) mengirim pengajuan beserta PDF ber-TTE miliknya.
+  // Pemohon (Pegawai/Kabid/Kadis) mengirim pengajuan. Pengiriman lewat akun yang login
+  // = pernyataan sah pemohon; tanda tangannya dibubuhkan otomatis pada surat.
   async function buatPengajuan(me, f){
     if(!AWAL[me.role]) throw new Error("Peran ini tidak dapat mengajukan cuti.");
     var row = {
       pemohon: me.id, jalur: me.role, jenis: f.jenis, alasan: f.alasan.trim(),
       mulai: f.mulai, selesai: f.selesai, alamat: (f.alamat||"").trim(),
       telp: f.telp.trim(), sisa_n: +f.sisa_n||6, dokumen: f.dokumen||[],
-      dokumen_tte: [tteItem(f.tte, me)], riwayat: catat(null, me, "Pengajuan dikirim dengan PDF ber-TTE pemohon"),
+      dokumen_tte: [], riwayat: catat(null, me, "Pengajuan dikirim dan ditandatangani pemohon"),
       status: AWAL[me.role], tgl_ajukan: todayISO(),
     };
     var r = await sb.from("pengajuan").insert(row).select(SEL).single();
@@ -166,7 +166,7 @@
       jenis: f.jenis, alasan: f.alasan.trim(), mulai: f.mulai, selesai: f.selesai,
       alamat: (f.alamat||"").trim(), telp: f.telp.trim(), sisa_n: +f.sisa_n||6,
       dokumen: (f.dokumen && f.dokumen.length) ? f.dokumen : old.dokumen,
-      dokumen_tte: [tteItem(f.tte, me)], riwayat: catat(old, me, "Pengajuan diperbaiki dan dikirim ulang"),
+      dokumen_tte: [], riwayat: catat(old, me, "Pengajuan diperbaiki dan dikirim ulang"),
       status: AWAL[old.jalur || me.role], catatan_revisi: "",
       kabid_keputusan: "", kadis_keputusan: "", sekda_keputusan: "", bupati_keputusan: "",
       updated_at: new Date().toISOString(),
@@ -175,19 +175,17 @@
   }
 
   // Keputusan pejabat (Kabid/Kadis/Sekda/Bupati). aksi: "setuju" | "revisi" | "tolak".
-  // Setuju wajib disertai PDF ber-TTE pejabat; revisi/tolak wajib disertai keterangan.
-  async function putuskan(r, me, aksi, catatan, fileTte){
+  // Setuju oleh akun pejabat yang login = tanda tangan sah pejabat itu (dibubuhkan otomatis
+  // pada surat); revisi/tolak wajib disertai keterangan.
+  async function putuskan(r, me, aksi, catatan){
     var role = me.role, now = new Date().toISOString();
     if(!LANJUT[role] || r.status !== ANTREAN[role]) throw new Error("Pengajuan ini tidak berada di antrean Anda.");
     var patch = { updated_at: now };
     patch[role + "_oleh"] = me.id; patch[role + "_at"] = now;
     if(aksi === "setuju"){
-      if(!fileTte) throw new Error("Unggah dahulu dokumen PDF yang sudah dibubuhi TTE.");
-      var doc = await uploadDokumen(me.id, fileTte);
       patch[role + "_keputusan"] = "Disetujui";
       patch.status = LANJUT[role];
-      patch.dokumen_tte = (r.dokumen_tte || []).concat([tteItem(doc, me)]);
-      patch.riwayat = catat(r, me, "Disetujui " + ROLE_LABEL[role] + ", diteruskan: " + patch.status);
+      patch.riwayat = catat(r, me, "Disetujui dan ditandatangani " + ROLE_LABEL[role] + ", diteruskan: " + patch.status);
     } else {
       if(!String(catatan || "").trim()) throw new Error("Keterangan wajib diisi.");
       patch[role + "_keputusan"] = aksi === "revisi" ? "Revisi" : "Ditolak";
