@@ -342,7 +342,6 @@
       tolakBtns();
     } else if (mine && me.role === "kepegawaian") {
       linkBtn("Periksa PDF ber-TTE");
-      tolakBtns();
       mk("Data &amp; TTE Lengkap — Terbitkan Nomor", "btn-primary", async function (btn) {
         if (!confirm("Kelengkapan data dan TTE seluruh pejabat sudah diperiksa?")) return;
         btn.disabled = true; btn.textContent = "Memproses…";

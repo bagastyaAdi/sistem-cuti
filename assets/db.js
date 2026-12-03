@@ -175,12 +175,11 @@
   // Keputusan pejabat (Kabid/Kadis/Sekda/Bupati). aksi: "setuju" | "revisi" | "tolak".
   // Setuju wajib disertai PDF ber-TTE pejabat; revisi/tolak wajib disertai keterangan.
   async function putuskan(r, me, aksi, catatan, fileTte){
-    var role = me.role, now = new Date().toISOString(), kepeg = role === "kepegawaian";
-    if((!LANJUT[role] && !kepeg) || r.status !== ANTREAN[role]) throw new Error("Pengajuan ini tidak berada di antrean Anda.");
+    var role = me.role, now = new Date().toISOString();
+    if(!LANJUT[role] || r.status !== ANTREAN[role]) throw new Error("Pengajuan ini tidak berada di antrean Anda.");
     var patch = { updated_at: now };
-    if(!kepeg){ patch[role + "_oleh"] = me.id; patch[role + "_at"] = now; } // Kepegawaian tak punya kolom keputusan sendiri
+    patch[role + "_oleh"] = me.id; patch[role + "_at"] = now;
     if(aksi === "setuju"){
-      if(kepeg) throw new Error("Kepegawaian menyetujui lewat Terbitkan Nomor.");
       if(!fileTte) throw new Error("Unggah dahulu dokumen PDF yang sudah dibubuhi TTE.");
       var doc = await uploadDokumen(me.id, fileTte);
       patch[role + "_keputusan"] = "Disetujui";
@@ -189,7 +188,7 @@
       patch.riwayat = catat(r, me, "Disetujui " + ROLE_LABEL[role] + ", diteruskan: " + patch.status);
     } else {
       if(!String(catatan || "").trim()) throw new Error("Keterangan wajib diisi.");
-      if(!kepeg) patch[role + "_keputusan"] = aksi === "revisi" ? "Revisi" : "Ditolak";
+      patch[role + "_keputusan"] = aksi === "revisi" ? "Revisi" : "Ditolak";
       patch.status = aksi === "revisi" ? STATUS.REVISI : STATUS.TOLAK;
       patch.catatan_revisi = catatan.trim();
       patch.riwayat = catat(r, me, (aksi === "revisi" ? "Dikembalikan untuk revisi oleh " : "Ditolak oleh ") + ROLE_LABEL[role], catatan.trim());
