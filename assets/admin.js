@@ -333,26 +333,26 @@
     } else if (r.status === S.SETUJU || r.status === S.SELESAI) {
       var tteF = DB.tteTerakhir(r);
       if (me.role === "kepegawaian" && r.status === S.SETUJU) {
-        // Kepegawaian: unduh surat -> ajukan ke layanan TTE Badung -> unggah PDF ber-TTE -> input SIMPEG.
-        mk("1. Unduh PDF untuk TTE Badung", "btn-ghost", function () { SURAT.cetak(); });
-        var lbl = document.createElement("label"); lbl.className = "btn btn-sm btn-ghost";
-        lbl.textContent = tteF ? "2. Ganti PDF ber-TTE" : "2. Unggah PDF ber-TTE";
+        // Kepegawaian (sama seperti pola pemohon dulu): 1) unduh PDF surat final, ajukan ke
+        // layanan TTE Badung; 2) unggah PDF ber-TTE hasilnya; 3) simpan & tandai Selesai (SIMPEG).
+        mk("1. Unduh PDF", "btn-ghost", function () { SURAT.cetak(); });
+        var lbl = document.createElement("label"); lbl.className = "btn btn-sm btn-ghost"; lbl.textContent = "2. Unggah PDF ber-TTE";
         var fin = document.createElement("input"); fin.type = "file"; fin.accept = "application/pdf"; fin.hidden = true;
         lbl.appendChild(fin); act.appendChild(lbl);
-        fin.onchange = async function () {
-          var f = fin.files[0]; if (!f) return;
-          if (f.size > 5 * 1024 * 1024) { alert("PDF melebihi 5 MB."); fin.value = ""; return; }
-          lbl.firstChild.textContent = "Mengunggah…";
-          try { await DB.unggahTteFinal(r, me, f); close(); await reload(); }
-          catch (ex) { alert("Gagal: " + ex.message); lbl.firstChild.textContent = "2. Unggah PDF ber-TTE"; }
-        };
-        var sel = mk("3. Sudah Diinput ke SIMPEG — Selesai", "btn-primary", async function (btn) {
-          if (!confirm("Data cuti ini sudah diinput manual ke SIMPEG?")) return;
-          btn.disabled = true;
-          try { await DB.selesaikan(r, me); close(); await reload(); }
-          catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
+        var sel = mk("3. Simpan &amp; Selesai", "btn-primary", async function (btn) {
+          var f = fin.files[0];
+          if (!f) return alert("Unggah dahulu PDF ber-TTE dari layanan TTE Badung.");
+          if (!confirm("Simpan PDF ber-TTE dan tandai pengajuan Selesai (data sudah diinput ke SIMPEG)?")) return;
+          btn.disabled = true; btn.textContent = "Menyimpan…";
+          try { var r2 = await DB.unggahTteFinal(r, me, f); await DB.selesaikan(r2, me); close(); await reload(); }
+          catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; btn.innerHTML = "3. Simpan &amp; Selesai"; }
         });
-        sel.disabled = !tteF;
+        sel.disabled = true;
+        fin.onchange = function () {
+          var f = fin.files[0];
+          if (f && f.size > 5 * 1024 * 1024) { alert("PDF melebihi 5 MB."); fin.value = ""; f = null; }
+          sel.disabled = !f; lbl.firstChild.textContent = f ? "2. " + f.name : "2. Unggah PDF ber-TTE";
+        };
       } else if (tteF) {
         var a = document.createElement("a"); a.className = "btn btn-sm btn-primary"; a.href = DB.docUrl(tteF.path);
         a.target = "_blank"; a.rel = "noopener"; a.textContent = "Unduh Surat ber-TTE (PDF)"; act.appendChild(a);
