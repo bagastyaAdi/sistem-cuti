@@ -93,7 +93,8 @@
     $("riwayatEmpty").hidden = rows.length > 0;
     el.innerHTML = rows.map(function (r) {
       var act = '<button class="btn btn-ghost btn-sm" data-act="lihat" data-id="' + r.id + '">Lihat</button>';
-      if (r.status === S.SETUJU || r.status === S.SELESAI) act += ' <button class="btn btn-primary btn-sm" data-act="pdf" data-id="' + r.id + '">Unduh PDF</button>';
+      var tte = DB.tteTerakhir(r);
+      if (tte) act += ' <a class="btn btn-primary btn-sm" target="_blank" rel="noopener" href="' + DB.docUrl(tte.path) + '">Unduh Surat ber-TTE</a>';
       if (r.status === S.REVISI) act += ' <button class="btn btn-danger btn-sm" data-act="perbaiki" data-id="' + r.id + '">Perbaiki</button>';
       return '<div class="item">'
         + '<div class="spread"><span class="t">Cuti ' + esc(r.jenis) + '</span>' + DB.badge(r.status) + '</div>'
@@ -239,9 +240,9 @@
     $("modalTitle").textContent = isPreview ? "Preview Surat" : "Formulir Permohonan Cuti";
     var act = $("modalActions"); act.innerHTML = "";
     if (isPreview) {
-      // Mengajukan dari akun sendiri = tanda tangan sah pemohon (dibubuhkan otomatis pada surat).
+      // Pengajuan langsung dikirim; TTE sah dibubuhkan pada surat final lewat layanan TTE Badung oleh Kepegawaian.
       var ok = mk("Ajukan Permohonan", "btn-primary", async function () {
-        if (!confirm("Ajukan surat ini? Pengajuan dari akun Anda berlaku sebagai tanda tangan sah Anda.")) return;
+        if (!confirm("Ajukan permohonan cuti ini?")) return;
         ok.disabled = true; ok.textContent = "Mengirim…";
         try {
           var old = draft.edit && rows.find(function (x) { return x.id === draft.edit; });

@@ -128,7 +128,7 @@
         + (isMine
             ? '<button class="btn btn-primary btn-sm" data-act="periksa" data-id="' + r.id + '">Periksa</button>'
             : '<button class="btn btn-ghost btn-sm" data-act="lihat" data-id="' + r.id + '">Lihat</button>')
-        + (me.role === "kepegawaian" && (r.status === S.SETUJU || r.status === S.SELESAI) ? '<button class="btn btn-ghost btn-sm" data-act="unduh" data-id="' + r.id + '">Unduh PDF</button>' : '')
+        + (me.role === "kepegawaian" && DB.tteTerakhir(r) ? '<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="' + DB.docUrl(DB.tteTerakhir(r).path) + '">Unduh PDF</a>' : '')
         + (me.role === "kepegawaian" ? '<button class="btn btn-danger btn-sm" data-act="hapus" data-id="' + r.id + '">Hapus</button>' : '')
         + '</div></td>'
         + '</tr>';
@@ -140,11 +140,11 @@
   $("btnCsv").onclick = function () {
     var q = function (v) { return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; };
     var head = ["NIP", "Nama", "Jabatan", "Unit Kerja", "Jenis Cuti", "Mulai", "Selesai", "Lama (hari)", "Alasan",
-                "Nomor Surat", "Tanggal Surat", "Status", "Catatan"];
+                "Nomor Surat", "Tanggal Surat", "Status", "Catatan", "PDF ber-TTE"];
     var body = semuaList().map(function (r) {
       return ['="' + r.pemohon.nip + '"', r.pemohon.nama, r.pemohon.jabatan, r.pemohon.unit, "Cuti " + r.jenis,
               r.mulai, r.selesai, hari(r.mulai, r.selesai), r.alasan, r.nomor || "", r.tgl_surat || "", r.status,
-              r.catatan_revisi || ""].map(q).join(";");
+              r.catatan_revisi || "", DB.tteTerakhir(r) ? DB.docUrl(DB.tteTerakhir(r).path) : ""].map(q).join(";");
     });
     var blob = new Blob(["\ufeff" + [head.map(q).join(";")].concat(body).join("\r\n")], { type: "text/csv;charset=utf-8" });
     var a = document.createElement("a"); a.href = URL.createObjectURL(blob);
@@ -278,7 +278,6 @@
       return;
     }
     openLetter(r, b.dataset.act === "periksa");
-    if (b.dataset.act === "unduh") setTimeout(SURAT.cetak, 400);
   });
 
   function openLetter(r, review) {
@@ -315,13 +314,13 @@
       });
     }
     if (mine && me.role !== "kepegawaian") {
-      // Pejabat: Setujui dari akun sendiri = tanda tangan sah; tanda tangannya dibubuhkan otomatis.
+      // Pejabat: setujui dari akun sendiri (tercatat); TTE sah dibubuhkan pada surat final lewat layanan TTE Badung.
       // Revisi / tolak wajib disertai keterangan.
-      mk("Setujui &amp; Tandatangani", "btn-primary", async function (btn) {
-        if (!confirm("Setujui pengajuan ini? Persetujuan dari akun Anda berlaku sebagai tanda tangan sah Anda pada surat.")) return;
+      mk("Setujui &amp; Teruskan", "btn-primary", async function (btn) {
+        if (!confirm("Setujui dan teruskan pengajuan ini? Persetujuan tercatat atas nama akun Anda. Surat final akan ditandatangani secara elektronik melalui layanan TTE Badung oleh Bagian Kepegawaian.")) return;
         btn.disabled = true; btn.textContent = "Memproses…";
         try { await DB.putuskan(r, me, "setuju", ""); close(); await reload(); }
-        catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; btn.innerHTML = "Setujui &amp; Tandatangani"; }
+        catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; btn.innerHTML = "Setujui &amp; Teruskan"; }
       });
       tolakBtns();
     } else if (mine && me.role === "kepegawaian") {
@@ -332,14 +331,33 @@
         catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
       });
     } else if (r.status === S.SETUJU || r.status === S.SELESAI) {
-      mk("Unduh / Cetak Surat Final (PDF)", "btn-ghost", function () { SURAT.cetak(); });
+      var tteF = DB.tteTerakhir(r);
       if (me.role === "kepegawaian" && r.status === S.SETUJU) {
-        mk("Sudah Diinput ke SIMPEG — Selesai", "btn-primary", async function (btn) {
+        // Kepegawaian: unduh surat -> ajukan ke layanan TTE Badung -> unggah PDF ber-TTE -> input SIMPEG.
+        mk("1. Unduh PDF untuk TTE Badung", "btn-ghost", function () { SURAT.cetak(); });
+        var lbl = document.createElement("label"); lbl.className = "btn btn-sm btn-ghost";
+        lbl.textContent = tteF ? "2. Ganti PDF ber-TTE" : "2. Unggah PDF ber-TTE";
+        var fin = document.createElement("input"); fin.type = "file"; fin.accept = "application/pdf"; fin.hidden = true;
+        lbl.appendChild(fin); act.appendChild(lbl);
+        fin.onchange = async function () {
+          var f = fin.files[0]; if (!f) return;
+          if (f.size > 5 * 1024 * 1024) { alert("PDF melebihi 5 MB."); fin.value = ""; return; }
+          lbl.firstChild.textContent = "Mengunggah…";
+          try { await DB.unggahTteFinal(r, me, f); close(); await reload(); }
+          catch (ex) { alert("Gagal: " + ex.message); lbl.firstChild.textContent = "2. Unggah PDF ber-TTE"; }
+        };
+        var sel = mk("3. Sudah Diinput ke SIMPEG — Selesai", "btn-primary", async function (btn) {
           if (!confirm("Data cuti ini sudah diinput manual ke SIMPEG?")) return;
           btn.disabled = true;
           try { await DB.selesaikan(r, me); close(); await reload(); }
           catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
         });
+        sel.disabled = !tteF;
+      } else if (tteF) {
+        var a = document.createElement("a"); a.className = "btn btn-sm btn-primary"; a.href = DB.docUrl(tteF.path);
+        a.target = "_blank"; a.rel = "noopener"; a.textContent = "Unduh Surat ber-TTE (PDF)"; act.appendChild(a);
+      } else {
+        mk("Unduh / Cetak Surat (PDF)", "btn-ghost", function () { SURAT.cetak(); });
       }
     }
     $("modal").hidden = false;

@@ -146,15 +146,15 @@
     return (r && r.riwayat || []).concat([{ at: new Date().toISOString(), oleh: me.nama, role: me.role, aksi: aksi, catatan: catatan || "" }]);
   }
 
-  // Pemohon (Pegawai/Kabid/Kadis) mengirim pengajuan. Pengiriman lewat akun yang login
-  // = pernyataan sah pemohon; tanda tangannya dibubuhkan otomatis pada surat.
+  // Pemohon (Pegawai/Kabid/Kadis) mengirim pengajuan. TTE sah dibubuhkan pada surat final
+  // melalui layanan TTE Badung oleh Bagian Kepegawaian.
   async function buatPengajuan(me, f){
     if(!AWAL[me.role]) throw new Error("Peran ini tidak dapat mengajukan cuti.");
     var row = {
       pemohon: me.id, jalur: me.role, jenis: f.jenis, alasan: f.alasan.trim(),
       mulai: f.mulai, selesai: f.selesai, alamat: (f.alamat||"").trim(),
       telp: f.telp.trim(), sisa_n: +f.sisa_n||6, dokumen: f.dokumen||[],
-      dokumen_tte: [], riwayat: catat(null, me, "Pengajuan dikirim dan ditandatangani pemohon"),
+      dokumen_tte: [], riwayat: catat(null, me, "Pengajuan dikirim pemohon"),
       status: AWAL[me.role], tgl_ajukan: todayISO(),
     };
     var r = await sb.from("pengajuan").insert(row).select(SEL).single();
@@ -175,8 +175,7 @@
   }
 
   // Keputusan pejabat (Kabid/Kadis/Sekda/Bupati). aksi: "setuju" | "revisi" | "tolak".
-  // Setuju oleh akun pejabat yang login = tanda tangan sah pejabat itu (dibubuhkan otomatis
-  // pada surat); revisi/tolak wajib disertai keterangan.
+  // Setuju dari akun pejabat yang login (tercatat di riwayat); revisi/tolak wajib disertai keterangan.
   async function putuskan(r, me, aksi, catatan){
     var role = me.role, now = new Date().toISOString();
     if(!LANJUT[role] || r.status !== ANTREAN[role]) throw new Error("Pengajuan ini tidak berada di antrean Anda.");
@@ -185,7 +184,7 @@
     if(aksi === "setuju"){
       patch[role + "_keputusan"] = "Disetujui";
       patch.status = LANJUT[role];
-      patch.riwayat = catat(r, me, "Disetujui dan ditandatangani " + ROLE_LABEL[role] + ", diteruskan: " + patch.status);
+      patch.riwayat = catat(r, me, "Disetujui " + ROLE_LABEL[role] + ", diteruskan: " + patch.status);
     } else {
       if(!String(catatan || "").trim()) throw new Error("Keterangan wajib diisi.");
       patch[role + "_keputusan"] = aksi === "revisi" ? "Revisi" : "Ditolak";
@@ -197,8 +196,21 @@
     if(u.error) throw u.error; return u.data;
   }
   // Kepegawaian menandai data cuti sudah diinput manual ke SIMPEG -> Selesai.
+  // Kepegawaian mengajukan surat final ke layanan TTE Badung (di luar sistem),
+  // lalu mengunggah PDF ber-TTE hasilnya sebagai dokumen sah.
+  async function unggahTteFinal(r, me, file){
+    if(r.status !== STATUS.SETUJU) throw new Error("Terbitkan nomor surat terlebih dahulu.");
+    var doc = await uploadDokumen(me.id, file);
+    var item = { name: doc.name, path: doc.path, role: me.role, oleh: me.nama, at: new Date().toISOString() };
+    var u = await sb.from("pengajuan").update({
+      dokumen_tte: (r.dokumen_tte || []).concat([item]), updated_at: new Date().toISOString(),
+      riwayat: catat(r, me, "PDF ber-TTE dari layanan TTE Badung diunggah"),
+    }).eq("id", r.id).select(SEL).single();
+    if(u.error) throw u.error; return u.data;
+  }
   async function selesaikan(r, me){
     if(r.status !== STATUS.SETUJU) throw new Error("Terbitkan nomor surat terlebih dahulu.");
+    if(!tteTerakhir(r)) throw new Error("Unggah dahulu PDF ber-TTE dari layanan TTE Badung.");
     var u = await sb.from("pengajuan").update({
       status: STATUS.SELESAI, simpeg_at: new Date().toISOString(), updated_at: new Date().toISOString(),
       riwayat: catat(r, me, "Diinput ke SIMPEG, administrasi selesai"),
@@ -242,7 +254,7 @@
     getPengaturan:getPengaturan, simpanPengaturan:simpanPengaturan, uploadLegal:uploadLegal,
     pengajuanSaya:pengajuanSaya, semuaPengajuan:semuaPengajuan, buatPengajuan:buatPengajuan,
     hapusPengajuan:hapusPengajuan, setujuiTerbitkan:setujuiTerbitkan,
-    uploadDokumen:uploadDokumen, uploadTtdPegawai:uploadTtdPegawai, docUrl:docUrl,
+    uploadDokumen:uploadDokumen, unggahTteFinal:unggahTteFinal, uploadTtdPegawai:uploadTtdPegawai, docUrl:docUrl,
   };
 })();
 
