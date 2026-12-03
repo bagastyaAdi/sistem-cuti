@@ -240,7 +240,7 @@
     var act = $("modalActions"); act.innerHTML = "";
     if (isPreview) {
       // Mengajukan dari akun sendiri = tanda tangan sah pemohon (dibubuhkan otomatis pada surat).
-      var ok = mk("Ajukan &amp; Tandatangani", "btn-primary", async function () {
+      var ok = mk("Ajukan Permohonan", "btn-primary", async function () {
         if (!confirm("Ajukan surat ini? Pengajuan dari akun Anda berlaku sebagai tanda tangan sah Anda.")) return;
         ok.disabled = true; ok.textContent = "Mengirim…";
         try {
@@ -249,7 +249,7 @@
           else await DB.buatPengajuan(me, draft);
           close(); editId = null; draft = null;
           await reload(); tab("riwayat");
-        } catch (ex) { alert("Gagal mengirim: " + ex.message); ok.disabled = false; ok.innerHTML = "Ajukan &amp; Tandatangani"; }
+        } catch (ex) { alert("Gagal mengirim: " + ex.message); ok.disabled = false; ok.textContent = "Ajukan Permohonan"; }
       });
       mk("Edit", "btn-ghost", function () { close(); });
     } else if (canPrint || row.status === S.SETUJU || row.status === S.SELESAI) {
