@@ -64,12 +64,8 @@
     <div class="page-head"><div><h1>Semua Pengajuan</h1><p>Seluruh pengajuan dari semua pegawai.</p></div></div>
     <div class="card">
       <div class="card-tools">
-        <select id="filterStatus" style="width:auto;font-size:13px">
-          <option value="">Semua status</option>
-          <option>Menunggu Verifikasi Kabid</option>
-          <option>Menunggu Verifikasi Kadis</option><option>Diteruskan ke Kepegawaian</option>
-          <option>Disetujui</option><option>Tidak Disetujui</option>
-        </select>
+        <select id="filterStatus" style="width:auto;font-size:13px"></select>
+        <button type="button" id="btnCsv" class="btn btn-ghost btn-sm" data-role="kepegawaian">Unduh Rekap (CSV) untuk SIMPEG</button>
       </div>
       <div class="tablewrap">
         <table class="data">
@@ -377,6 +373,10 @@
     </div>
     <div class="modal-b">
       <div id="dokBar" class="alert" style="background:var(--surface-2);margin-bottom:10px" hidden></div>
+      <div id="ketBox" class="field" style="margin-bottom:10px" hidden>
+        <label for="ketText">Catatan penolakan / revisi <span class="hint">(wajib diisi bila menolak atau mengembalikan)</span></label>
+        <textarea id="ketText" rows="2" placeholder="Tulis alasan pengajuan ditolak atau bagian yang perlu diperbaiki…"></textarea>
+      </div>
       <div class="paperbox"><div id="printArea"></div></div>
     </div>
   </div>

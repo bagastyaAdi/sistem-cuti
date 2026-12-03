@@ -108,17 +108,16 @@
       : '<div class="item m">Tidak ada yang menunggu.</div>';
   }
 
+  // Kabid/Kadis/Sekda/Bupati hanya melihat antrean miliknya; Kepegawaian melihat semua (bisa difilter).
+  function semuaList() {
+    if (me.role !== "kepegawaian") return rows.filter(function (r) { return r.status === myQueue(); });
+    var f = $("filterStatus").value;
+    return f ? rows.filter(function (r) { return r.status === f; }) : rows;
+  }
   function renderSemua() {
-    // Kabid hanya tampil antrean miliknya; Kadis juga; Kepegawaian tampil semua
-    var baseList;
-    if (me.role !== "kepegawaian") {
-      baseList = rows.filter(function (r) { return r.status === myQueue(); });
-    } else {
-      var f = $("filterStatus").value;
-      baseList = f ? rows.filter(function (r) { return r.status === f; }) : rows;
-    }
-    $("semuaBody").innerHTML = baseList.map(function (r) {
+    $("semuaBody").innerHTML = semuaList().map(function (r) {
       var isMine = r.status === myQueue();
+      var tte = DB.tteTerakhir(r);
       return '<tr>'
         + '<td>' + esc(r.pemohon.nama) + '<div class="m muted" style="font-size:11px">NIP ' + esc(r.pemohon.nip) + '</div></td>'
         + '<td>Cuti ' + esc(r.jenis) + '</td>'
@@ -130,6 +129,7 @@
         + (isMine
             ? '<button class="btn btn-primary btn-sm" data-act="periksa" data-id="' + r.id + '">Periksa</button>'
             : '<button class="btn btn-ghost btn-sm" data-act="lihat" data-id="' + r.id + '">Lihat</button>')
+        + (me.role === "kepegawaian" && tte ? '<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="' + DB.docUrl(tte.path) + '">Unduh PDF</a>' : '')
         + (me.role === "kepegawaian" ? '<button class="btn btn-danger btn-sm" data-act="hapus" data-id="' + r.id + '">Hapus</button>' : '')
         + '</div></td>'
         + '</tr>';
@@ -137,6 +137,22 @@
   }
   // Filter dropdown hanya untuk kepegawaian
   $("filterStatus").addEventListener("change", renderSemua);
+  // Rekap untuk input manual ke SIMPEG: daftar yang sedang tampil (ikut filter) -> CSV (Excel, pemisah ;)
+  $("btnCsv").onclick = function () {
+    var q = function (v) { return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; };
+    var head = ["NIP", "Nama", "Jabatan", "Unit Kerja", "Jenis Cuti", "Mulai", "Selesai", "Lama (hari)", "Alasan",
+                "Nomor Surat", "Tanggal Surat", "Status", "Catatan", "PDF ber-TTE terakhir"];
+    var body = semuaList().map(function (r) {
+      var t = DB.tteTerakhir(r);
+      return ['="' + r.pemohon.nip + '"', r.pemohon.nama, r.pemohon.jabatan, r.pemohon.unit, "Cuti " + r.jenis,
+              r.mulai, r.selesai, hari(r.mulai, r.selesai), r.alasan, r.nomor || "", r.tgl_surat || "", r.status,
+              r.catatan_revisi || "", t ? DB.docUrl(t.path) : ""].map(q).join(";");
+    });
+    var blob = new Blob(["\ufeff" + [head.map(q).join(";")].concat(body).join("\r\n")], { type: "text/csv;charset=utf-8" });
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    a.download = "rekap-cuti-" + ($("filterStatus").value || "semua").replace(/\s+/g, "-") + "-" + DB.todayISO() + ".csv";
+    a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  };
 
   var ROLE_LABEL = DB.ROLE_LABEL;
   function renderPegawai() {
@@ -274,7 +290,10 @@
     var link = function (d, label) { return '<a class="doklink" href="' + DB.docUrl(d.path) + '" target="_blank" rel="noopener">' + fico + esc(label || d.name) + '</a>'; };
     var info = [];
     var tte = DB.tteTerakhir(r);
-    if (tte) info.push("PDF ber-TTE terakhir (" + esc(ROLE_LABEL[tte.role] || tte.role) + "): " + link(tte));
+    // Semua versi PDF ber-TTE berurutan per tahap: versi n = sebelum TTE pejabat berikutnya, n+1 = sesudahnya.
+    if (r.dokumen_tte && r.dokumen_tte.length) info.push("Dokumen TTE per tahap: " + r.dokumen_tte.map(function (d, i) {
+      return link(d, (i + 1) + ". TTE " + (ROLE_LABEL[d.role] || d.role) + " — " + fmtID(String(d.at).slice(0, 10)));
+    }).join(" &nbsp; "));
     if (r.dokumen && r.dokumen.length) info.push("Dokumen pendukung: " + r.dokumen.map(function (d) { return link(d); }).join(" &nbsp; "));
     if (r.catatan_revisi) info.push("Keterangan: " + esc(r.catatan_revisi));
     if (r.riwayat && r.riwayat.length) info.push("Riwayat: " + r.riwayat.map(function (h) {
@@ -284,6 +303,19 @@
 
     var act = $("modalActions"); act.innerHTML = "";
     var mine = review && r.status === myQueue();
+    $("ketText").value = ""; $("ketBox").hidden = !mine;
+    function tolakBtns() { // revisi / tolak: catatan wajib dari kolom ketBox
+      [["revisi", "Kembalikan untuk Revisi", "btn-ghost"], ["tolak", "Tolak", "btn-danger"]].forEach(function (x) {
+        mk(x[1], x[2], async function (btn) {
+          var ket = $("ketText").value.trim();
+          if (!ket) { alert("Isi dahulu catatan " + (x[0] === "revisi" ? "revisi" : "alasan penolakan") + "."); $("ketText").focus(); return; }
+          if (!confirm((x[0] === "revisi" ? "Kembalikan pengajuan untuk revisi" : "Tolak pengajuan ini") + " dengan catatan:\n\n" + ket)) return;
+          btn.disabled = true;
+          try { await DB.putuskan(r, me, x[0], ket); close(); await reload(); }
+          catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
+        });
+      });
+    }
     function linkBtn(label) {
       if (!tte) return;
       var a = document.createElement("a"); a.className = "btn btn-sm btn-ghost"; a.href = DB.docUrl(tte.path);
@@ -292,8 +324,8 @@
     if (mine && me.role !== "kepegawaian") {
       // Pejabat: setuju = unduh PDF, TTE mandiri di layanan TTE instansi, unggah PDF ber-TTE, teruskan.
       // Revisi / tolak wajib disertai keterangan.
-      linkBtn("1. Unduh PDF");
-      var lbl = document.createElement("label"); lbl.className = "btn btn-sm btn-ghost"; lbl.textContent = "2. Unggah PDF ber-TTE";
+      linkBtn("1. Unduh PDF (sebelum TTE)");
+      var lbl = document.createElement("label"); lbl.className = "btn btn-sm btn-ghost"; lbl.textContent = "2. Unggah PDF sesudah TTE";
       var fin = document.createElement("input"); fin.type = "file"; fin.accept = "application/pdf"; fin.hidden = true;
       lbl.appendChild(fin); act.appendChild(lbl);
       var ok = mk("3. Setujui &amp; Teruskan", "btn-primary", async function (btn) {
@@ -302,19 +334,15 @@
         catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; btn.innerHTML = "3. Setujui &amp; Teruskan"; }
       });
       ok.disabled = true;
-      fin.onchange = function () { ok.disabled = !fin.files[0]; lbl.firstChild.textContent = fin.files[0] ? "2. " + fin.files[0].name : "2. Unggah PDF ber-TTE"; };
-      [["revisi", "Kembalikan untuk Revisi", "btn-ghost"], ["tolak", "Tolak", "btn-danger"]].forEach(function (x) {
-        mk(x[1], x[2], async function (btn) {
-          var ket = prompt("Keterangan " + (x[0] === "revisi" ? "revisi" : "penolakan") + " (wajib):", "");
-          if (ket == null) return;
-          if (!ket.trim()) return alert("Keterangan wajib diisi.");
-          btn.disabled = true;
-          try { await DB.putuskan(r, me, x[0], ket); close(); await reload(); }
-          catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
-        });
-      });
+      fin.onchange = function () {
+        var f = fin.files[0];
+        if (f && f.size > 5 * 1024 * 1024) { alert("PDF melebihi 5 MB."); fin.value = ""; f = null; }
+        ok.disabled = !f; lbl.firstChild.textContent = f ? "2. " + f.name : "2. Unggah PDF sesudah TTE";
+      };
+      tolakBtns();
     } else if (mine && me.role === "kepegawaian") {
       linkBtn("Periksa PDF ber-TTE");
+      tolakBtns();
       mk("Data &amp; TTE Lengkap — Terbitkan Nomor", "btn-primary", async function (btn) {
         if (!confirm("Kelengkapan data dan TTE seluruh pejabat sudah diperiksa?")) return;
         btn.disabled = true; btn.textContent = "Memproses…";
@@ -338,7 +366,7 @@
     function mk(t, c, fn) { var b = mkRaw(t, c, function () { fn(b); }); act.appendChild(b); return b; }
     function mkRaw(t, c, fn) { var b = document.createElement("button"); b.className = "btn btn-sm " + c; b.innerHTML = t; b.onclick = fn; return b; }
   }
-  function close() { $("modal").hidden = true; }
+  function close() { $("modal").hidden = true; $("ketBox").hidden = true; }
   document.querySelectorAll("[data-close]").forEach(function (b) { b.onclick = close; });
   $("modal").addEventListener("click", function (e) { if (e.target === $("modal")) close(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
