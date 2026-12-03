@@ -363,6 +363,7 @@
     $("bJab").value = bp.jabatan || ""; $("bNama").value = bp.nama || ""; $("bNip").value = bp.nip || "";
     $("chkLegal").checked = s.show_legal !== false;
     paintImg("ttdPrev", s.ttd_path); paintImg("ttdAtasanPrev", s.ttd_atasan_path); paintImg("capPrev", s.cap_path);
+    paintImg("ttdSekdaPrev", s.ttd_sekda_path); paintImg("ttdBupatiPrev", s.ttd_bupati_path);
     writePos(s.legal_pos);
     fillTemplate(s.template || {});
   }
@@ -468,7 +469,8 @@
     await DB.simpanPengaturan({ show_legal: this.checked });
     pengaturan = await DB.getPengaturan(true);
   });
-  var LEGAL_COL = { ttd: "ttd_path", ttd_atasan: "ttd_atasan_path", cap: "cap_path" };
+  var LEGAL_COL = { ttd: "ttd_path", ttd_atasan: "ttd_atasan_path", cap: "cap_path",
+                    ttd_sekda: "ttd_sekda_path", ttd_bupati: "ttd_bupati_path" };
   function patch1(k, v) { var o = {}; o[k] = v; return o; }
   function upimg(input, jenis, prevId) {
     var f = input.files[0]; if (!f) return;
@@ -493,6 +495,11 @@
   $("ttdClear").onclick = function () { clearimg("ttd", "ttdPrev", "ttdFile"); };
   $("ttdAtasanClear").onclick = function () { clearimg("ttd_atasan", "ttdAtasanPrev", "ttdAtasanFile"); };
   $("capClear").onclick = function () { clearimg("cap", "capPrev", "capFile"); };
+  ["sekda", "bupati"].forEach(function (k) {
+    var id = "ttd" + k[0].toUpperCase() + k.slice(1);
+    $(id + "File").addEventListener("change", function () { upimg(this, "ttd_" + k, id + "Prev"); });
+    $(id + "Clear").onclick = function () { clearimg("ttd_" + k, id + "Prev", id + "File"); };
+  });
 
   // ---- atur posisi TTD & cap ----
   var POS_DEF = { dinas: { x: 40, y: 4, w: 150 }, bidang: { x: 40, y: 4, w: 150 }, cap: { x: -46, y: 0, w: 120 } };

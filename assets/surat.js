@@ -61,6 +61,7 @@
       template: s.template, pejabat_kepala: s.pejabat_kepala, pejabat_atasan: s.pejabat_atasan,
       pejabat_sekda: s.pejabat_sekda, pejabat_bupati: s.pejabat_bupati,
       ttd_path: s.ttd_path, ttd_atasan_path: s.ttd_atasan_path, cap_path: s.cap_path,
+      ttd_sekda_path: s.ttd_sekda_path, ttd_bupati_path: s.ttd_bupati_path,
       legal_pos: s.legal_pos, show_legal: s.show_legal,
     };
   }
@@ -81,6 +82,7 @@
       ? { template: previewTpl, pejabat_kepala: (s || {}).pejabat_kepala, pejabat_atasan: (s || {}).pejabat_atasan,
           pejabat_sekda: (s || {}).pejabat_sekda, pejabat_bupati: (s || {}).pejabat_bupati,
           ttd_path: (s || {}).ttd_path, ttd_atasan_path: (s || {}).ttd_atasan_path, cap_path: (s || {}).cap_path,
+          ttd_sekda_path: (s || {}).ttd_sekda_path, ttd_bupati_path: (s || {}).ttd_bupati_path,
           legal_pos: (s || {}).legal_pos, show_legal: (s || {}).show_legal }
       : effectiveCfg(p, s);
     var T = mergeTpl(cfg.template);
@@ -94,8 +96,8 @@
     else if (jalur === "kabid") { pa = pk; }
     var decKabid = dec(jalur === "kadis" ? "sekda" : jalur === "kabid" ? "kadis" : "kabid");
     var decKadis = dec(jalur === "kadis" ? "bupati" : "kadis");
-    var ttdVII = jalur === "kadis" ? "" : jalur === "kabid" ? cfg.ttd_path : cfg.ttd_atasan_path;
-    var ttdVIII = jalur === "kadis" ? "" : cfg.ttd_path;
+    var ttdVII = jalur === "kadis" ? cfg.ttd_sekda_path : jalur === "kabid" ? cfg.ttd_path : cfg.ttd_atasan_path;
+    var ttdVIII = jalur === "kadis" ? cfg.ttd_bupati_path : cfg.ttd_path;
     var legalKabid = decKabid === "ok" && cfg.show_legal !== false;
     var legalKadis = decKadis === "ok" && cfg.show_legal !== false;
     var J = function (k) { return p.jenis === k; };
