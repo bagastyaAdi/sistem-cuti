@@ -1,5 +1,6 @@
 // Cek cepat alur persetujuan 3 jalur (tanpa Supabase): node db/cek_alur.js
 global.window = { CUTI_CONFIG: {}, supabase: null };
+global.document = { querySelectorAll: () => [] }; // db.js memasang tombol "lihat sandi" saat dimuat
 require("../assets/db.js");
 const DB = window.DB, S = DB.STATUS, assert = require("assert");
 
