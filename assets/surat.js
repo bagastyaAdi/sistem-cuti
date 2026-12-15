@@ -161,7 +161,15 @@
       return '<div style="position:relative;height:46px">' + img + "</div>";
     }
 
-    var fileIco = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-2px;margin-right:3px"><path d="M8 3h6l5 5v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5"/></svg>';
+    // Barcode TTE Bagian Kepegawaian — tampil setelah nomor surat diterbitkan.
+    // URL disimpan di legal_pos.kepeg_url (ikut snapshot template saat penerbitan).
+    var kepegUrl = (cfg.legal_pos || {}).kepeg_url;
+    var kepegBlok = (kepegUrl && p.nomor && cfg.show_legal !== false)
+      ? '<div style="display:flex;justify-content:flex-end;margin-top:8px"><div class="ctr" style="width:200px;font-size:12px">'
+        + 'Bagian Kepegawaian,<br><img alt="Barcode TTE Kepegawaian" src="' + esc(kepegUrl) + '" style="height:72px;margin:4px 0"></div></div>'
+      : "";
+
+    var fileIco ='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-2px;margin-right:3px"><path d="M8 3h6l5 5v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5"/></svg>';
     var dok = (p.dokumen && p.dokumen.length)
       ? "<br><br>Dokumen pendukung: " + p.dokumen.map(function (d) {
           var url = d.path && DB.docUrl ? DB.docUrl(d.path) : (d.url || "");
@@ -218,8 +226,12 @@
       + '<table class="sec"><tr><td colspan="4" class="st">' + esc(T.sec["7"]) + "</td></tr>"
       + keputusanRows(132, decKabid ? sigArea(pa, 100, ttdVII, false, "bidang", legalKabid) : "", decKabid) + "</table>"
 
-      + '<table class="sec"><tr><td colspan="4" class="st">' + esc(T.sec["8"]) + "</td></tr>"
-      + keputusanRows(140, decKadis ? sigArea(pk, 108, ttdVIII, jalur !== "kadis", "dinas", legalKadis) : "", decKadis) + "</table>"
+      // Jalur Kabid: cukup persetujuan Kadis di bagian VII — bagian VIII tidak dipakai.
+      + (jalur === "kabid" ? "" :
+        '<table class="sec"><tr><td colspan="4" class="st">' + esc(T.sec["8"]) + "</td></tr>"
+        + keputusanRows(140, decKadis ? sigArea(pk, 108, ttdVIII, jalur !== "kadis", "dinas", legalKadis) : "", decKadis) + "</table>")
+
+      + kepegBlok
 
       + (T.catatan_kaki ? '<div style="margin-top:8px;font-size:11px">' + esc(T.catatan_kaki) + "</div>" : "")
       + '<div style="margin-top:8px;font-size:11px;color:#555">' + catatanStatus(p) + "</div>"

@@ -300,7 +300,8 @@
 
     var act = $("modalActions"); act.innerHTML = "";
     var mine = review && r.status === myQueue();
-    $("ketText").value = ""; $("ketBox").hidden = !mine;
+    // Kepegawaian tidak menolak/mengembalikan — kolom catatan hanya untuk pejabat.
+    $("ketText").value = ""; $("ketBox").hidden = !mine || me.role === "kepegawaian";
     function tolakBtns() { // revisi / tolak: catatan wajib dari kolom ketBox
       [["revisi", "Kembalikan untuk Revisi", "btn-ghost"], ["tolak", "Tolak", "btn-danger"]].forEach(function (x) {
         mk(x[1], x[2], async function (btn) {
@@ -382,6 +383,7 @@
     $("chkLegal").checked = s.show_legal !== false;
     paintImg("ttdPrev", s.ttd_path); paintImg("ttdAtasanPrev", s.ttd_atasan_path); paintImg("capPrev", s.cap_path);
     paintImg("ttdSekdaPrev", s.ttd_sekda_path); paintImg("ttdBupatiPrev", s.ttd_bupati_path);
+    paintImg("ttdKepegPrev", (s.legal_pos || {}).kepeg_url);
     writePos(s.legal_pos);
     fillTemplate(s.template || {});
   }
@@ -518,6 +520,24 @@
     $(id + "File").addEventListener("change", function () { upimg(this, "ttd_" + k, id + "Prev"); });
     $(id + "Clear").onclick = function () { clearimg("ttd_" + k, id + "Prev", id + "File"); };
   });
+  // Barcode TTE Kepegawaian: disimpan di legal_pos.kepeg_url (tanpa kolom baru di database).
+  async function simpanKepeg(url) {
+    var lp = Object.assign({}, pengaturan.legal_pos || {}, { kepeg_url: url });
+    var res = await DB.simpanPengaturan({ legal_pos: lp });
+    if (res.error) throw res.error;
+    pengaturan = await DB.getPengaturan(true); paintImg("ttdKepegPrev", url);
+  }
+  $("ttdKepegFile").addEventListener("change", function () {
+    var f = this.files[0]; if (!f) return; this.value = "";
+    CROP.open(f, async function (cf) {
+      if (cf.size > 1.5 * 1024 * 1024) { alert("Ukuran gambar melebihi 1,5 MB. Potong lebih kecil."); return; }
+      try { await simpanKepeg(await DB.uploadLegal(cf, "ttd_kepegawaian")); }
+      catch (ex) { alert("Gagal unggah: " + ex.message); }
+    });
+  });
+  $("ttdKepegClear").onclick = async function () {
+    try { await simpanKepeg(""); } catch (ex) { alert("Gagal hapus: " + ex.message); }
+  };
 
   // ---- atur posisi TTD & cap ----
   var POS_DEF = { dinas: { x: 40, y: 4, w: 150 }, bidang: { x: 40, y: 4, w: 150 }, cap: { x: -46, y: 0, w: 120 } };
@@ -529,6 +549,8 @@
       row.querySelectorAll("input[type=range]").forEach(function (r) { v[r.dataset.ax] = +r.value; });
       o[row.dataset.slot] = v;
     });
+    var ku = ((pengaturan || {}).legal_pos || {}).kepeg_url; // jangan hilangkan barcode Kepegawaian
+    if (ku) o.kepeg_url = ku;
     return o;
   }
   function writePos(lp) {

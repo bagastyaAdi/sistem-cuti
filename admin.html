@@ -171,11 +171,11 @@
     </div></form>
 
     <div class="card"><div class="card-b">
-      <div class="section-title">Tanda Tangan &amp; Cap Dinas</div>
-      <p class="hint">PNG latar transparan disarankan. Ditempel otomatis pada surat berstatus <b>Disetujui</b>. Tiap pejabat memakai tanda tangannya sendiri.</p>
+      <div class="section-title">Barcode TTE &amp; Cap Dinas</div>
+      <p class="hint">Unggah gambar barcode TTE tiap pejabat (PNG/JPG). Ditempel otomatis pada surat setelah pejabat menyetujui. Cuti Kabid cukup disetujui Kadis (bagian VII saja).</p>
       <div class="field-3">
         <div class="field">
-          <label>TTD Kepala Dinas <span class="hint">(bagian VIII)</span></label>
+          <label>Barcode TTE Kepala Dinas <span class="hint">(VIII; VII untuk cuti Kabid)</span></label>
           <div id="ttdPrev" class="paperbox center" style="min-height:88px;display:grid;place-items:center">belum ada</div>
           <div class="row" style="margin-top:6px">
             <input id="ttdFile" type="file" accept="image/*">
@@ -183,7 +183,7 @@
           </div>
         </div>
         <div class="field">
-          <label>TTD Kepala Bidang <span class="hint">(bagian VII)</span></label>
+          <label>Barcode TTE Kepala Bidang <span class="hint">(bagian VII)</span></label>
           <div id="ttdAtasanPrev" class="paperbox center" style="min-height:88px;display:grid;place-items:center">belum ada</div>
           <div class="row" style="margin-top:6px">
             <input id="ttdAtasanFile" type="file" accept="image/*">
@@ -191,7 +191,7 @@
           </div>
         </div>
         <div class="field">
-          <label>TTD Sekretaris Daerah <span class="hint">(bagian VII cuti Kadis)</span></label>
+          <label>Barcode TTE Sekretaris Daerah <span class="hint">(bagian VII cuti Kadis)</span></label>
           <div id="ttdSekdaPrev" class="paperbox center" style="min-height:88px;display:grid;place-items:center">belum ada</div>
           <div class="row" style="margin-top:6px">
             <input id="ttdSekdaFile" type="file" accept="image/*">
@@ -199,11 +199,19 @@
           </div>
         </div>
         <div class="field">
-          <label>TTD Bupati <span class="hint">(bagian VIII cuti Kadis)</span></label>
+          <label>Barcode TTE Bupati <span class="hint">(bagian VIII cuti Kadis)</span></label>
           <div id="ttdBupatiPrev" class="paperbox center" style="min-height:88px;display:grid;place-items:center">belum ada</div>
           <div class="row" style="margin-top:6px">
             <input id="ttdBupatiFile" type="file" accept="image/*">
             <button type="button" class="btn btn-ghost btn-sm" id="ttdBupatiClear">Hapus</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Barcode TTE Kepegawaian <span class="hint">(di bawah surat setelah nomor terbit)</span></label>
+          <div id="ttdKepegPrev" class="paperbox center" style="min-height:88px;display:grid;place-items:center">belum ada</div>
+          <div class="row" style="margin-top:6px">
+            <input id="ttdKepegFile" type="file" accept="image/*">
+            <button type="button" class="btn btn-ghost btn-sm" id="ttdKepegClear">Hapus</button>
           </div>
         </div>
         <div class="field">
@@ -215,17 +223,17 @@
           </div>
         </div>
       </div>
-      <label class="row" style="font-size:14px"><input type="checkbox" id="chkLegal"> Tampilkan tanda tangan &amp; cap pada surat yang disetujui</label>
+      <label class="row" style="font-size:14px"><input type="checkbox" id="chkLegal"> Tampilkan barcode TTE &amp; cap pada surat yang disetujui</label>
 
       <div class="section-title">Atur Posisi (geser)</div>
       <p class="hint">Geser slider, lihat perubahannya langsung di pratinjau. Nilai X/Y dalam piksel relatif blok tanda tangan.</p>
       <div id="posCtl">
-        <div class="posrow" data-slot="dinas"><b>TTD Kepala Dinas</b>
+        <div class="posrow" data-slot="dinas"><b>Barcode Kepala Dinas</b>
           <label>X <input type="range" data-ax="x" min="-320" max="420" value="40"></label>
           <label>Y <input type="range" data-ax="y" min="-160" max="200" value="4"></label>
           <label>Lebar <input type="range" data-ax="w" min="40" max="360" value="150"></label>
         </div>
-        <div class="posrow" data-slot="bidang"><b>TTD Kepala Bidang</b>
+        <div class="posrow" data-slot="bidang"><b>Barcode Kabid / Sekda</b>
           <label>X <input type="range" data-ax="x" min="-320" max="420" value="40"></label>
           <label>Y <input type="range" data-ax="y" min="-160" max="200" value="4"></label>
           <label>Lebar <input type="range" data-ax="w" min="40" max="360" value="150"></label>
@@ -354,10 +362,10 @@
         <details class="guide"><summary>Tanda tangan &amp; cap dinas</summary>
           <div class="g-body pedoman">
             <ul>
-              <li>3 gambar terpisah (PNG transparan, maks 1,5 MB): TTD Kepala Dinas, TTD Kepala Bidang, Cap Dinas. Tiap gambar dipotong dulu sebelum dipakai.</li>
+              <li>Gambar barcode TTE terpisah (maks 1,5 MB): Kepala Dinas, Kepala Bidang, Sekda, Bupati, Kepegawaian, plus Cap Dinas. Tiap gambar dipotong dulu sebelum dipakai.</li><li>Cuti <b>Kabid</b> hanya disetujui Kadis: barcode Kadis di Bagian VII, Bagian VIII tidak ditampilkan.</li><li>Barcode <b>Kepegawaian</b> tampil di bawah surat setelah nomor diterbitkan.</li>
               <li><b>Cap</b> hanya Bagian VIII, di atas TTD Kepala Dinas.</li>
               <li><b>Atur Posisi</b> &rarr; slider X / Y / Lebar, <b>Pratinjau Posisi</b> menampilkan contoh surat disetujui. Tersimpan saat slider dilepas.</li>
-              <li>Centang <b>Tampilkan tanda tangan &amp; cap</b> untuk mengaktifkan.</li>
+              <li>Centang <b>Tampilkan barcode TTE &amp; cap</b> untuk mengaktifkan.</li>
             </ul>
           </div>
         </details>
