@@ -171,49 +171,9 @@
     </div></form>
 
     <div class="card"><div class="card-b">
-      <div class="section-title">Barcode TTE &amp; Cap Dinas</div>
-      <p class="hint">Unggah gambar barcode TTE tiap pejabat (PNG/JPG). Ditempel otomatis pada surat setelah pejabat menyetujui. Cuti Kabid cukup disetujui Kadis (bagian VII saja).</p>
+      <div class="section-title">Cap Dinas</div>
+      <p class="hint">Barcode TTE diunggah masing-masing pejabat (Kabid, Kadis, Sekda, Bupati, Kepegawaian) lewat menu <b>Profil &amp; Barcode TTE</b> di akunnya, lalu ditempel otomatis saat mereka menyetujui. Di sini hanya cap dinas.</p>
       <div class="field-3">
-        <div class="field">
-          <label>Barcode TTE Kepala Dinas <span class="hint">(VIII; VII untuk cuti Kabid)</span></label>
-          <div id="ttdPrev" class="paperbox center" style="min-height:88px;display:grid;place-items:center">belum ada</div>
-          <div class="row" style="margin-top:6px">
-            <input id="ttdFile" type="file" accept="image/*">
-            <button type="button" class="btn btn-ghost btn-sm" id="ttdClear">Hapus</button>
-          </div>
-        </div>
-        <div class="field">
-          <label>Barcode TTE Kepala Bidang <span class="hint">(bagian VII)</span></label>
-          <div id="ttdAtasanPrev" class="paperbox center" style="min-height:88px;display:grid;place-items:center">belum ada</div>
-          <div class="row" style="margin-top:6px">
-            <input id="ttdAtasanFile" type="file" accept="image/*">
-            <button type="button" class="btn btn-ghost btn-sm" id="ttdAtasanClear">Hapus</button>
-          </div>
-        </div>
-        <div class="field">
-          <label>Barcode TTE Sekretaris Daerah <span class="hint">(bagian VII cuti Kadis)</span></label>
-          <div id="ttdSekdaPrev" class="paperbox center" style="min-height:88px;display:grid;place-items:center">belum ada</div>
-          <div class="row" style="margin-top:6px">
-            <input id="ttdSekdaFile" type="file" accept="image/*">
-            <button type="button" class="btn btn-ghost btn-sm" id="ttdSekdaClear">Hapus</button>
-          </div>
-        </div>
-        <div class="field">
-          <label>Barcode TTE Bupati <span class="hint">(bagian VIII cuti Kadis)</span></label>
-          <div id="ttdBupatiPrev" class="paperbox center" style="min-height:88px;display:grid;place-items:center">belum ada</div>
-          <div class="row" style="margin-top:6px">
-            <input id="ttdBupatiFile" type="file" accept="image/*">
-            <button type="button" class="btn btn-ghost btn-sm" id="ttdBupatiClear">Hapus</button>
-          </div>
-        </div>
-        <div class="field">
-          <label>Barcode TTE Kepegawaian <span class="hint">(di bawah surat setelah nomor terbit)</span></label>
-          <div id="ttdKepegPrev" class="paperbox center" style="min-height:88px;display:grid;place-items:center">belum ada</div>
-          <div class="row" style="margin-top:6px">
-            <input id="ttdKepegFile" type="file" accept="image/*">
-            <button type="button" class="btn btn-ghost btn-sm" id="ttdKepegClear">Hapus</button>
-          </div>
-        </div>
         <div class="field">
           <label>Cap / Stempel Dinas <span class="hint">(menumpuk TTD Kepala Dinas)</span></label>
           <div id="capPrev" class="paperbox center" style="min-height:88px;display:grid;place-items:center">belum ada</div>
@@ -362,7 +322,7 @@
         <details class="guide"><summary>Tanda tangan &amp; cap dinas</summary>
           <div class="g-body pedoman">
             <ul>
-              <li>Gambar barcode TTE terpisah (maks 1,5 MB): Kepala Dinas, Kepala Bidang, Sekda, Bupati, Kepegawaian, plus Cap Dinas. Tiap gambar dipotong dulu sebelum dipakai.</li><li>Cuti <b>Kabid</b> hanya disetujui Kadis: barcode Kadis di Bagian VII, Bagian VIII tidak ditampilkan.</li><li>Barcode <b>Kepegawaian</b> tampil di bawah surat setelah nomor diterbitkan.</li>
+              <li>Barcode TTE diunggah tiap pejabat sendiri lewat menu <b>Profil &amp; Barcode TTE</b>. Persetujuan ditolak sistem bila barcode belum diunggah. Di Pengaturan hanya Cap Dinas.</li><li>Cuti <b>Kabid</b> hanya disetujui Kadis: barcode Kadis di Bagian VII, Bagian VIII tidak ditampilkan.</li><li>Barcode <b>Kepegawaian</b> tampil di bawah surat setelah nomor diterbitkan.</li>
               <li><b>Cap</b> hanya Bagian VIII, di atas TTD Kepala Dinas.</li>
               <li><b>Atur Posisi</b> &rarr; slider X / Y / Lebar, <b>Pratinjau Posisi</b> menampilkan contoh surat disetujui. Tersimpan saat slider dilepas.</li>
               <li>Centang <b>Tampilkan barcode TTE &amp; cap</b> untuk mengaktifkan.</li>

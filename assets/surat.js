@@ -98,6 +98,17 @@
     var decKadis = dec(jalur === "kadis" ? "bupati" : "kadis");
     var ttdVII = jalur === "kadis" ? cfg.ttd_sekda_path : jalur === "kabid" ? cfg.ttd_path : cfg.ttd_atasan_path;
     var ttdVIII = jalur === "kadis" ? cfg.ttd_bupati_path : cfg.ttd_path;
+    // Barcode TTE diambil dari profil pejabat yang menyetujui (dicatat di riwayat saat setuju).
+    // Pengajuan lama tanpa catatan itu tetap memakai gambar dari Pengaturan.
+    function penyetuju(role) {
+      var h = (p.riwayat || []).filter(function (x) { return x.role === role && x.ttd && /^Disetujui/.test(x.aksi || ""); }).pop();
+      return h || null;
+    }
+    var roleVII = jalur === "kadis" ? "sekda" : jalur === "kabid" ? "kadis" : "kabid";
+    var roleVIII = jalur === "kadis" ? "bupati" : "kadis";
+    var sVII = penyetuju(roleVII), sVIII = penyetuju(roleVIII);
+    if (sVII) { ttdVII = sVII.ttd; pa = { jabatan: pa.jabatan || sVII.jabatan, nama: sVII.oleh, nip: sVII.nip }; }
+    if (sVIII) { ttdVIII = sVIII.ttd; pk = { jabatan: pk.jabatan || sVIII.jabatan, nama: sVIII.oleh, nip: sVIII.nip }; }
     var legalKabid = decKabid === "ok" && cfg.show_legal !== false;
     var legalKadis = decKadis === "ok" && cfg.show_legal !== false;
     var J = function (k) { return p.jenis === k; };
@@ -162,11 +173,13 @@
     }
 
     // Barcode TTE Bagian Kepegawaian — tampil setelah nomor surat diterbitkan.
-    // URL disimpan di legal_pos.kepeg_url (ikut snapshot template saat penerbitan).
-    var kepegUrl = (cfg.legal_pos || {}).kepeg_url;
+    // Diambil dari profil Kepegawaian yang menerbitkan, disimpan di snapshot (legal_pos.kepeg_*).
+    var LP = cfg.legal_pos || {}, kepegUrl = LP.kepeg_url;
     var kepegBlok = (kepegUrl && p.nomor && cfg.show_legal !== false)
-      ? '<div style="display:flex;justify-content:flex-end;margin-top:8px"><div class="ctr" style="width:200px;font-size:12px">'
-        + 'Bagian Kepegawaian,<br><img alt="Barcode TTE Kepegawaian" src="' + esc(kepegUrl) + '" style="height:72px;margin:4px 0"></div></div>'
+      ? '<div style="display:flex;justify-content:flex-end;margin-top:8px"><div class="ctr" style="width:240px;font-size:12px">'
+        + 'Bagian Kepegawaian,<br><img alt="Barcode TTE Kepegawaian" src="' + esc(kepegUrl) + '" style="height:72px;margin:4px 0">'
+        + (LP.kepeg_nama ? '<br>(' + esc(LP.kepeg_nama) + ')' + (LP.kepeg_nip ? '<br>NIP. ' + esc(LP.kepeg_nip) : '') : '')
+        + '</div></div>'
       : "";
 
     var fileIco ='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-2px;margin-right:3px"><path d="M8 3h6l5 5v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5"/></svg>';

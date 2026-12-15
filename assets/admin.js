@@ -68,6 +68,11 @@
       var nav = document.querySelector('#sidebar [data-tab="beranda"]').parentNode;
       var ln = document.createElement("a"); ln.href = "pegawai.html"; ln.textContent = "Cuti Saya"; nav.appendChild(ln);
     }
+    // Tiap pejabat mengunggah barcode TTE-nya sendiri dari profilnya.
+    var navP = document.querySelector('#sidebar [data-tab="beranda"]').parentNode;
+    var lp = document.createElement("a"); lp.href = "#"; lp.textContent = "Profil & Barcode TTE";
+    lp.onclick = function (e) { e.preventDefault(); sb(false); openEditPegawai(me, true); };
+    navP.insertBefore(lp, navP.querySelector('[data-tab="panduan"]'));
     $("tpRole").innerHTML = Object.keys(ROLE_LABEL).map(function (k) { return '<option value="' + k + '">' + ROLE_LABEL[k] + "</option>"; }).join("");
     $("filterStatus").innerHTML = '<option value="">Semua status</option>' + Object.keys(S).map(function (k) { return "<option>" + S[k] + "</option>"; }).join("");
     fillPengaturan();
@@ -211,7 +216,29 @@
       + field("epNip", "NIP", p.nip, selfMode) + field("epNama", "Nama Lengkap", p.nama)
       + field("epJab", "Jabatan", p.jabatan) + field("epUnit", "Unit Kerja", p.unit)
       + field("epHp", "Nomor HP", p.hp) + field("epMasa", "Masa Kerja", p.masa_kerja)
+      + (selfMode
+        ? '<div class="field"><label>Barcode TTE Saya</label>'
+          + '<p class="hint" style="margin:-2px 0 6px">Gambar barcode TTE Anda. Otomatis ditempel pada surat cuti saat Anda menyetujui'
+          + (p.role === "kepegawaian" ? " / menerbitkan nomor" : "") + '.</p>'
+          + '<div id="epTtdPrev" class="paperbox center" style="min-height:88px;display:grid;place-items:center">'
+          + (p.ttd_path ? '<img src="' + esc(p.ttd_path) + '" style="max-height:80px">' : '<span class="muted">belum ada</span>') + '</div>'
+          + '<div class="row" style="margin-top:6px"><input id="epTtdFile" type="file" accept="image/*"></div></div>'
+        : "")
       + '<p id="epErr" class="alert alert-bad" hidden></p></div>';
+    if (selfMode) $("epTtdFile").addEventListener("change", function () {
+      var f = this.files[0]; if (!f) return; this.value = "";
+      CROP.open(f, async function (cf) {
+        if (cf.size > 1.5 * 1024 * 1024) { alert("Ukuran gambar melebihi 1,5 MB. Potong lebih kecil."); return; }
+        $("epTtdPrev").innerHTML = '<span class="muted">mengunggah…</span>';
+        try {
+          var url = await DB.uploadTtdPegawai(me.id, cf);
+          var r = await DB.updateProfil(me.id, { ttd_path: url });
+          if (r.error) throw r.error;
+          me.ttd_path = url;
+          $("epTtdPrev").innerHTML = '<img src="' + esc(url) + '" style="max-height:80px">';
+        } catch (ex) { alert("Gagal unggah: " + ex.message); $("epTtdPrev").innerHTML = '<span class="muted">belum ada</span>'; }
+      });
+    });
     var act = $("modalActions"); act.innerHTML = "";
     var save = document.createElement("button"); save.className = "btn btn-sm btn-primary"; save.textContent = "Simpan";
     save.onclick = async function () {
@@ -318,6 +345,7 @@
       // Pejabat: setujui dari akun sendiri (tercatat); TTE sah dibubuhkan pada surat final lewat layanan TTE Badung.
       // Revisi / tolak wajib disertai keterangan.
       mk("Setujui &amp; Teruskan", "btn-primary", async function (btn) {
+        if (!me.ttd_path) { alert("Unggah dahulu barcode TTE Anda di menu Profil & Barcode TTE."); return; }
         if (!confirm("Setujui dan teruskan pengajuan ini? Persetujuan tercatat atas nama akun Anda. Surat final akan ditandatangani secara elektronik melalui layanan TTE Badung oleh Bagian Kepegawaian.")) return;
         btn.disabled = true; btn.textContent = "Memproses…";
         try { await DB.putuskan(r, me, "setuju", ""); close(); await reload(); }
@@ -326,9 +354,10 @@
       tolakBtns();
     } else if (mine && me.role === "kepegawaian") {
       mk("Data Lengkap — Terbitkan Nomor", "btn-primary", async function (btn) {
+        if (!me.ttd_path) { alert("Unggah dahulu barcode TTE Anda di menu Profil & Barcode TTE."); return; }
         if (!confirm("Kelengkapan data dan persetujuan seluruh pejabat sudah diperiksa?")) return;
         btn.disabled = true; btn.textContent = "Memproses…";
-        try { await DB.setujuiTerbitkan(r.id); close(); await reload(); }
+        try { await DB.setujuiTerbitkan(r.id, me); close(); await reload(); }
         catch (ex) { alert("Gagal: " + ex.message); btn.disabled = false; }
       });
     } else if (r.status === S.SETUJU || r.status === S.SELESAI) {
@@ -381,9 +410,7 @@
     $("sJab").value = sk.jabatan || ""; $("sNama").value = sk.nama || ""; $("sNip").value = sk.nip || "";
     $("bJab").value = bp.jabatan || ""; $("bNama").value = bp.nama || ""; $("bNip").value = bp.nip || "";
     $("chkLegal").checked = s.show_legal !== false;
-    paintImg("ttdPrev", s.ttd_path); paintImg("ttdAtasanPrev", s.ttd_atasan_path); paintImg("capPrev", s.cap_path);
-    paintImg("ttdSekdaPrev", s.ttd_sekda_path); paintImg("ttdBupatiPrev", s.ttd_bupati_path);
-    paintImg("ttdKepegPrev", (s.legal_pos || {}).kepeg_url);
+    paintImg("capPrev", s.cap_path);
     writePos(s.legal_pos);
     fillTemplate(s.template || {});
   }
@@ -509,35 +536,8 @@
     await DB.simpanPengaturan(patch1(LEGAL_COL[jenis], ""));
     pengaturan = await DB.getPengaturan(true); paintImg(prevId, ""); $(fileId).value = "";
   }
-  $("ttdFile").addEventListener("change", function () { upimg(this, "ttd", "ttdPrev"); });
-  $("ttdAtasanFile").addEventListener("change", function () { upimg(this, "ttd_atasan", "ttdAtasanPrev"); });
   $("capFile").addEventListener("change", function () { upimg(this, "cap", "capPrev"); });
-  $("ttdClear").onclick = function () { clearimg("ttd", "ttdPrev", "ttdFile"); };
-  $("ttdAtasanClear").onclick = function () { clearimg("ttd_atasan", "ttdAtasanPrev", "ttdAtasanFile"); };
   $("capClear").onclick = function () { clearimg("cap", "capPrev", "capFile"); };
-  ["sekda", "bupati"].forEach(function (k) {
-    var id = "ttd" + k[0].toUpperCase() + k.slice(1);
-    $(id + "File").addEventListener("change", function () { upimg(this, "ttd_" + k, id + "Prev"); });
-    $(id + "Clear").onclick = function () { clearimg("ttd_" + k, id + "Prev", id + "File"); };
-  });
-  // Barcode TTE Kepegawaian: disimpan di legal_pos.kepeg_url (tanpa kolom baru di database).
-  async function simpanKepeg(url) {
-    var lp = Object.assign({}, pengaturan.legal_pos || {}, { kepeg_url: url });
-    var res = await DB.simpanPengaturan({ legal_pos: lp });
-    if (res.error) throw res.error;
-    pengaturan = await DB.getPengaturan(true); paintImg("ttdKepegPrev", url);
-  }
-  $("ttdKepegFile").addEventListener("change", function () {
-    var f = this.files[0]; if (!f) return; this.value = "";
-    CROP.open(f, async function (cf) {
-      if (cf.size > 1.5 * 1024 * 1024) { alert("Ukuran gambar melebihi 1,5 MB. Potong lebih kecil."); return; }
-      try { await simpanKepeg(await DB.uploadLegal(cf, "ttd_kepegawaian")); }
-      catch (ex) { alert("Gagal unggah: " + ex.message); }
-    });
-  });
-  $("ttdKepegClear").onclick = async function () {
-    try { await simpanKepeg(""); } catch (ex) { alert("Gagal hapus: " + ex.message); }
-  };
 
   // ---- atur posisi TTD & cap ----
   var POS_DEF = { dinas: { x: 40, y: 4, w: 150 }, bidang: { x: 40, y: 4, w: 150 }, cap: { x: -46, y: 0, w: 120 } };
@@ -549,8 +549,6 @@
       row.querySelectorAll("input[type=range]").forEach(function (r) { v[r.dataset.ax] = +r.value; });
       o[row.dataset.slot] = v;
     });
-    var ku = ((pengaturan || {}).legal_pos || {}).kepeg_url; // jangan hilangkan barcode Kepegawaian
-    if (ku) o.kepeg_url = ku;
     return o;
   }
   function writePos(lp) {

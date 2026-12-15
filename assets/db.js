@@ -185,6 +185,9 @@
       patch[role + "_keputusan"] = "Disetujui";
       patch.status = LANJUT[role];
       patch.riwayat = catat(r, me, "Disetujui " + ROLE_LABEL[role] + ", diteruskan: " + patch.status);
+      // Barcode TTE + identitas pejabat dari profilnya sendiri ikut dicatat -> ditempel di surat.
+      var last = patch.riwayat[patch.riwayat.length - 1];
+      last.ttd = me.ttd_path || ""; last.nip = me.nip || ""; last.jabatan = me.jabatan || "";
     } else {
       if(!String(catatan || "").trim()) throw new Error("Keterangan wajib diisi.");
       patch[role + "_keputusan"] = aksi === "revisi" ? "Revisi" : "Ditolak";
@@ -221,10 +224,18 @@
     var r = await sb.from("pengajuan").delete().eq("id", id);
     if(r.error) throw r.error; return true;
   }
-  async function setujuiTerbitkan(id){ // RPC atomik: naikkan counter + set nomor
+  async function setujuiTerbitkan(id, me){ // RPC atomik: naikkan counter + set nomor
     var r = await sb.rpc("terbitkan_cuti", { p_id: id });
     if(r.error) throw r.error;
     var d = await sb.from("pengajuan").select(SEL).eq("id", id).single();
+    if(d.error) throw d.error;
+    // Barcode TTE Kepegawaian (dari profil yang menerbitkan) disimpan di snapshot surat.
+    if(me && me.ttd_path && d.data.template_snapshot){
+      var snap = Object.assign({}, d.data.template_snapshot);
+      snap.legal_pos = Object.assign({}, snap.legal_pos || {}, { kepeg_url: me.ttd_path, kepeg_nama: me.nama || "", kepeg_nip: me.nip || "" });
+      var u = await sb.from("pengajuan").update({ template_snapshot: snap }).eq("id", id).select(SEL).single();
+      if(u.error) throw u.error; return u.data;
+    }
     return d.data;
   }
   function docUrl(path){ return sb.storage.from("dokumen").getPublicUrl(path).data.publicUrl; }
